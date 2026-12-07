@@ -1,0 +1,205 @@
+// Tap&Go — production PostgreSQL schema (Prisma).
+// The sandbox app runs an equivalent in-memory ledger (server/store.js).
+// Money: BigInt minor units + currency on every monetary record. Never Float.
+generator client { provider = "prisma-client-js" }
+datasource db { provider = "postgresql"; url = env("DATABASE_URL") }
+
+enum Role { customer merchant_owner merchant_staff support_agent operations risk_reviewer admin }
+enum VerificationStatus { not_started in_review verified action_required }
+enum TxnStatus { pending processing confirmed failed expired reversed unknown }
+enum IntentStatus { pending processing paid expired cancelled }
+
+model User {
+  id        String   @id @default(cuid())
+  phone     String   @unique
+  handle    String?  @unique
+  email     String?
+  pinHash   String?  // salted hash only — never raw PIN
+  role      Role     @default(customer)
+  createdAt DateTime @default(now())
+  profile   CustomerProfile?
+  sessions  Session[]
+  wallets   Wallet[]
+  cards     CardRef[]
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  device    String?
+  userAgent String?
+  createdAt DateTime @default(now())
+  revokedAt DateTime?
+}
+
+model CustomerProfile {
+  id           String             @id @default(cuid())
+  userId       String             @unique
+  user         User               @relation(fields: [userId], references: [id])
+  verification VerificationStatus @default(not_started)
+  language     String             @default("en")
+}
+
+model Merchant {
+  id               String   @id @default(cuid())
+  name             String
+  category         String
+  status           String   @default("Pending review")
+  settlementDest   String?  // masked display only; real dest in vault
+  createdAt        DateTime @default(now())
+  locations        MerchantLocation[]
+  staff            MerchantStaff[]
+  intents          PaymentIntent[]
+}
+
+model MerchantLocation {
+  id         String   @id @default(cuid())
+  merchantId String
+  merchant   Merchant @relation(fields: [merchantId], references: [id])
+  name       String
+  branch     String
+}
+
+model MerchantStaff {
+  id         String   @id @default(cuid())
+  merchantId String
+  merchant   Merchant @relation(fields: [merchantId], references: [id])
+  userId     String?
+  name       String
+  role       String   // cashier | shift_lead | manager | owner
+  status     String   @default("Invited")
+}
+
+model Wallet {
+  id        String @id @default(cuid())
+  userId    String
+  user      User   @relation(fields: [userId], references: [id])
+  currency  String // LRD | USD
+  @@unique([userId, currency])
+}
+
+model LedgerEntry {
+  id           String   @id @default(cuid())
+  account      String   // wallet id or system account e.g. ledger:fees
+  currency     String
+  amountMinor  BigInt   // signed, integer minor units
+  ref          String   // transaction/provider reference
+  memo         String?
+  idempotencyKey String? @unique
+  createdAt    DateTime @default(now())
+  @@index([account, currency])
+  @@index([ref])
+}
+
+model PaymentIntent {
+  id          String       @id @default(cuid())
+  code        String       @unique
+  merchantId  String
+  merchant    Merchant     @relation(fields: [merchantId], references: [id])
+  amountMinor BigInt
+  feeMinor    BigInt       @default(0)
+  currency    String
+  reference   String?
+  status      IntentStatus @default(pending)
+  expiresAt   DateTime
+  createdAt   DateTime     @default(now())
+  transaction Transaction?
+}
+
+model Transaction {
+  id            String    @id @default(cuid())
+  ref           String    @unique
+  type          String    // merchant_payment | transfer_in | transfer_out | funding | refund
+  status        TxnStatus @default(pending)
+  amountMinor   BigInt
+  feeMinor      BigInt    @default(0)
+  currency      String
+  counterparty  String
+  method        String
+  intentId      String?   @unique
+  intent        PaymentIntent? @relation(fields: [intentId], references: [id])
+  providerRef   String?
+  idempotencyKey String   @unique
+  createdAt     DateTime  @default(now())
+}
+
+model FundingEvent {
+  id          String   @id @default(cuid())
+  provider    String
+  amountMinor BigInt
+  currency    String
+  status      TxnStatus @default(pending)
+  providerRef String?
+  createdAt   DateTime @default(now())
+}
+
+model ProviderEvent {
+  id        String   @id @default(cuid())
+  provider  String
+  eventId   String   @unique // replay protection
+  payload   Json
+  signatureValid Boolean
+  createdAt DateTime @default(now())
+}
+
+model CardRef {
+  id        String  @id @default(cuid())
+  userId    String
+  user      User    @relation(fields: [userId], references: [id])
+  tokenRef  String  @unique // processor token — never PAN/CVV
+  masked    String
+  frozen    Boolean @default(false)
+  limitMinor BigInt @default(0)
+  currency  String  @default("LRD")
+}
+
+model Settlement {
+  id          String   @id @default(cuid())
+  merchantId  String
+  currency    String
+  grossMinor  BigInt
+  feesMinor   BigInt
+  refundsMinor BigInt  @default(0)
+  netMinor    BigInt
+  expectedAt  DateTime?
+  paidAt      DateTime?
+  reference   String?
+}
+
+model SupportCase {
+  id        String   @id @default(cuid())
+  topic     String
+  message   String
+  category  String
+  status    String   @default("Open")
+  assignee  String?
+  txnRef    String?
+  createdAt DateTime @default(now())
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  type      String
+  body      String
+  readAt    DateTime?
+  createdAt DateTime @default(now())
+}
+
+model FeatureFlag {
+  key       String  @id
+  enabled   Boolean @default(false)
+  updatedAt DateTime @updatedAt
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actor      String
+  action     String
+  targetType String
+  targetId   String
+  detail     String?  // sensitive fields redacted before insert
+  createdAt  DateTime @default(now())
+  @@index([targetType, targetId])
+}

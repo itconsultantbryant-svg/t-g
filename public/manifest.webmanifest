@@ -1,0 +1,12 @@
+{
+  "name": "Tap&Go — Cashless Payments",
+  "short_name": "Tap&Go",
+  "description": "Tap. Pay. Go. Wallet and merchant QR payments for Liberia (demo).",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#25104F",
+  "theme_color": "#5526C7",
+  "icons": [
+    { "src": "/brand/tapgo-primary.webp", "sizes": "786x261", "type": "image/webp", "purpose": "any" }
+  ]
+}

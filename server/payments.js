@@ -1,0 +1,241 @@
+// Server-side payment services (sandbox adapters over Neon-backed state).
+// Rules enforced here, never in the browser:
+//  - PIN verified server-side (hashed, never stored raw)
+//  - Balance derived from the ledger; insufficient funds rejected
+//  - Idempotency keys make retries safe (no double debit)
+//  - A payment is only "confirmed" after this service posts ledger entries
+//  - Cross-user notifications/events are emitted in the same mutation
+import {
+  loadState, saveState, balanceOf, postLedger, recordTransaction,
+  verifyPin, walletIdFor, newId, newRef, audit, notify,
+} from './store.js';
+import { demoFeeMinor } from '../lib/format.js';
+
+const CUSTOMER = 'usr_hawa';
+
+export function resolveIntentIn(state, code) {
+  const intent = state.intents[String(code).trim().toUpperCase()];
+  if (!intent) return { ok: false, error: 'Payment code not found. Check the code and try again.' };
+  if (intent.status === 'paid') return { ok: false, error: 'This payment has already been completed.' };
+  if (intent.status === 'cancelled') return { ok: false, error: 'This payment was cancelled.' };
+  if (intent.status !== 'paid' && new Date(intent.expiresAt) < new Date()) {
+    intent.status = 'expired';
+    return { ok: false, error: 'This payment code has expired. Ask the merchant for a new one.' };
+  }
+  return { ok: true, intent: publicIntent(intent) };
+}
+
+export function publicIntent(i) {
+  return {
+    code: i.code, merchantId: i.merchantId, merchantName: i.merchantName, branch: i.branch,
+    amountMinor: i.amountMinor, currency: i.currency, feeMinor: i.feeMinor,
+    totalMinor: i.amountMinor + i.feeMinor, status: i.status, expiresAt: i.expiresAt,
+    reference: i.reference || '', transactionRef: i.transactionRef || '',
+  };
+}
+
+export async function resolveIntent(code) {
+  const state = await loadState();
+  const r = resolveIntentIn(state, code);
+  return r;
+}
+
+export async function authorizeIntent({ code, currency, pin, idempotencyKey, simulateDelay }) {
+  const state = await loadState();
+  if (state.idempotency[idempotencyKey]) return { ok: true, replayed: true, ...state.idempotency[idempotencyKey] };
+
+  const resolved = resolveIntentIn(state, code);
+  if (!resolved.ok) { await saveState(state); return { ok: false, error: resolved.error }; }
+  const intent = state.intents[resolved.intent.code];
+
+  if (intent.currency !== currency) return { ok: false, error: `This payment is in ${intent.currency}. Switch wallet currency and retry.` };
+  if (!verifyPin(state, CUSTOMER, pin)) return { ok: false, error: 'Incorrect PIN. Three failed attempts will lock payments.' };
+
+  const total = intent.amountMinor + intent.feeMinor;
+  if (balanceOf(state, CUSTOMER, currency) < total) return { ok: false, error: 'Insufficient balance in this currency. Fund your wallet first.' };
+
+  if (simulateDelay) {
+    intent.status = 'processing'; // NOT confirmed, nothing posted
+    await saveState(state);
+    return { ok: false, processing: true, error: '', intent: publicIntent(intent) };
+  }
+
+  const ref = newRef('TXN');
+  const wallet = walletIdFor(state, CUSTOMER, currency);
+  postLedger(state, wallet, currency, -intent.amountMinor, ref, `${intent.merchantName} — QR payment`);
+  if (intent.feeMinor > 0) postLedger(state, wallet, currency, -intent.feeMinor, ref, 'Tap&Go payment fee (demo)');
+  postLedger(state, 'ledger:merchant_payable', currency, intent.amountMinor, ref, `Payable to ${intent.merchantName}`);
+  postLedger(state, 'ledger:fees', currency, intent.feeMinor, ref, 'Tap&Go fee income (demo)');
+
+  intent.status = 'paid';
+  intent.transactionRef = ref;
+  const tx = recordTransaction(state, {
+    id: newId('txn'), ref, counterparty: intent.merchantName, detail: `${intent.branch} · QR payment`,
+    amountMinor: -intent.amountMinor, currency, type: 'merchant_payment', status: 'confirmed',
+    feeMinor: intent.feeMinor, method: 'Tap&Go QR', createdAt: new Date().toISOString(),
+  });
+  audit(state, CUSTOMER, 'payment.authorize', 'payment_intent', intent.code, ref);
+  notify(state, 'merchant_owner', 'payment', 'Payment received', `${intent.merchantName}: ${currency} ${intent.amountMinor} confirmed · ${ref}`, '/merchant/transactions');
+  notify(state, 'customer', 'payment', 'Payment confirmed', `Paid ${intent.merchantName} · ${ref}`, '/activity');
+  const result = { transaction: tx, intent: publicIntent(intent) };
+  state.idempotency[idempotencyKey] = result;
+  await saveState(state);
+  return { ok: true, ...result };
+}
+
+export async function settleProcessing(code) {
+  // Sandbox: a follow-up poll finalizes a "processing" intent like a delayed
+  // provider confirmation arriving. Posts ledger exactly once.
+  const state = await loadState();
+  const intent = state.intents[String(code).toUpperCase()];
+  if (!intent) return { ok: false };
+  if (intent.status === 'paid') return { ok: true, intent: publicIntent(intent) };
+  if (intent.status !== 'processing') return { ok: true, intent: publicIntent(intent) };
+  const currency = intent.currency;
+  if (balanceOf(state, CUSTOMER, currency) < intent.amountMinor + intent.feeMinor) {
+    intent.status = 'pending';
+    await saveState(state);
+    return { ok: false, error: 'Insufficient balance when provider settled.' };
+  }
+  const ref = newRef('TXN');
+  const wallet = walletIdFor(state, CUSTOMER, currency);
+  postLedger(state, wallet, currency, -intent.amountMinor, ref, `${intent.merchantName} — QR payment`);
+  if (intent.feeMinor > 0) postLedger(state, wallet, currency, -intent.feeMinor, ref, 'Tap&Go payment fee (demo)');
+  postLedger(state, 'ledger:merchant_payable', currency, intent.amountMinor, ref, `Payable to ${intent.merchantName}`);
+  postLedger(state, 'ledger:fees', currency, intent.feeMinor, ref, 'Tap&Go fee income (demo)');
+  intent.status = 'paid'; intent.transactionRef = ref;
+  recordTransaction(state, {
+    id: newId('txn'), ref, counterparty: intent.merchantName, detail: `${intent.branch} · QR payment`,
+    amountMinor: -intent.amountMinor, currency, type: 'merchant_payment', status: 'confirmed',
+    feeMinor: intent.feeMinor, method: 'Tap&Go QR', createdAt: new Date().toISOString(),
+  });
+  audit(state, 'provider-webhook', 'payment.settle', 'payment_intent', intent.code, ref);
+  notify(state, 'merchant_owner', 'payment', 'Payment received', `${intent.merchantName}: ${currency} ${intent.amountMinor} confirmed · ${ref}`, '/merchant/transactions');
+  notify(state, 'customer', 'payment', 'Payment confirmed', `Paid ${intent.merchantName} · ${ref}`, '/activity');
+  await saveState(state);
+  return { ok: true, intent: publicIntent(intent) };
+}
+
+export async function resolveRecipient(identifier) {
+  const state = await loadState();
+  const q = String(identifier).trim().toLowerCase().replace(/^@/, '');
+  const found = state.directory.find((d) => d.handle.toLowerCase() === q || d.phone.replace(/\s/g, '') === q.replace(/\s/g, ''));
+  if (!found) return { ok: false, error: 'No verified Tap&Go handle or phone matched. Check and try again.' };
+  return { ok: true, recipient: found };
+}
+
+export async function sendTransfer({ recipientId, amountMinor, currency, note, pin, idempotencyKey }) {
+  const state = await loadState();
+  if (state.idempotency[idempotencyKey]) return { ok: true, replayed: true, ...state.idempotency[idempotencyKey] };
+  const recipient = state.directory.find((d) => d.id === recipientId);
+  if (!recipient) return { ok: false, error: 'Recipient not found.' };
+  if (!verifyPin(state, CUSTOMER, pin)) return { ok: false, error: 'Incorrect PIN.' };
+  const feeMinor = demoFeeMinor(amountMinor);
+  const total = amountMinor + feeMinor;
+  if (balanceOf(state, CUSTOMER, currency) < total) return { ok: false, error: 'Insufficient balance for amount + fee.' };
+
+  const ref = newRef('TXN');
+  const wallet = walletIdFor(state, CUSTOMER, currency);
+  postLedger(state, wallet, currency, -amountMinor, ref, `Transfer to ${recipient.name}`);
+  if (feeMinor > 0) postLedger(state, wallet, currency, -feeMinor, ref, 'Tap&Go transfer fee (demo)');
+  postLedger(state, 'ledger:transfers', currency, amountMinor, ref, `Transfer to ${recipient.name} (demo credit)`);
+
+  const tx = recordTransaction(state, {
+    id: newId('txn'), ref, counterparty: recipient.name, detail: note ? `Money sent · ${note}` : `Money sent · @${recipient.handle}`,
+    amountMinor: -amountMinor, currency, type: 'transfer_out', status: 'confirmed', feeMinor,
+    method: 'Tap&Go transfer', createdAt: new Date().toISOString(),
+  });
+  audit(state, CUSTOMER, 'transfer.send', 'user', recipient.id, ref);
+  notify(state, 'customer', 'transfer', 'Money sent', `${amountMinor} ${currency} to ${recipient.name} · ${ref}`, '/activity');
+  const result = { transaction: tx, feeMinor, totalMinor: total };
+  state.idempotency[idempotencyKey] = result;
+  await saveState(state);
+  return { ok: true, ...result };
+}
+
+export async function createMerchantIntent({ amountMinor, currency, reference, expiryMinutes }) {
+  const state = await loadState();
+  const merchant = state.merchants[0];
+  const code = `TG-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
+  const intent = {
+    code, merchantId: merchant.id, merchantName: merchant.name, branch: merchant.branch,
+    amountMinor, currency, feeMinor: Math.round(amountMinor * 0.012), status: 'pending',
+    expiresAt: new Date(Date.now() + expiryMinutes * 60e3).toISOString(), createdAt: new Date().toISOString(),
+    reference: reference || '',
+  };
+  state.intents[code] = intent;
+  audit(state, 'usr_owner', 'intent.create', 'payment_intent', code, `${currency} ${amountMinor}`);
+  notify(state, 'customer', 'intent', 'New payment code', `${merchant.name} created a ${currency} payment code`, '/scan');
+  await saveState(state);
+  return publicIntent(intent);
+}
+
+export async function createFundingIntent({ provider, amountMinor, currency, phone }) {
+  const state = await loadState();
+  const id = newId('fnd');
+  const feeMinor = provider === 'orange_money' ? Math.round(amountMinor * 0.005) : 0;
+  const intent = {
+    id, provider, amountMinor, currency, phone: phone || '', feeMinor,
+    status: 'pending', ref: newRef('FND'), createdAt: new Date().toISOString(),
+  };
+  state.funding[id] = intent;
+  await saveState(state);
+  return intent;
+}
+
+export async function confirmFunding(id, outcome) {
+  const state = await loadState();
+  const intent = state.funding[id];
+  if (!intent) return { ok: false, error: 'Funding intent not found.' };
+  if (intent.status !== 'pending') return { ok: true, replayed: true, intent };
+  if (outcome === 'failed') {
+    intent.status = 'failed';
+    audit(state, 'provider-webhook', 'funding.failed', 'funding', id, intent.ref);
+    await saveState(state);
+    return { ok: true, intent };
+  }
+  const wallet = walletIdFor(state, CUSTOMER, intent.currency);
+  postLedger(state, wallet, intent.currency, intent.amountMinor, intent.ref, `Wallet funding via ${intent.provider} (sandbox webhook)`);
+  intent.status = 'successful';
+  recordTransaction(state, {
+    id: newId('txn'), ref: intent.ref, counterparty: 'Wallet funding',
+    detail: intent.provider === 'orange_money' ? 'Orange Money (sandbox)' : 'Bank transfer (sandbox)',
+    amountMinor: intent.amountMinor, currency: intent.currency, type: 'funding', status: 'confirmed',
+    feeMinor: intent.feeMinor, method: 'Funding', createdAt: new Date().toISOString(),
+  });
+  audit(state, 'provider-webhook', 'funding.confirm', 'funding', id, intent.ref);
+  notify(state, 'customer', 'funding', 'Wallet funded', `${intent.amountMinor} ${intent.currency} credited via ${intent.provider} (sandbox)`, '/wallet');
+  await saveState(state);
+  return { ok: true, intent };
+}
+
+export async function merchantOverview() {
+  const state = await loadState();
+  const txns = state.transactions.filter((t) => t.type === 'merchant_payment' && t.status === 'confirmed');
+  const today = txns.filter((t) => new Date(t.createdAt).toDateString() === new Date().toDateString());
+  const byCurrency = {};
+  for (const t of txns) {
+    byCurrency[t.currency] ||= { count: 0, grossMinor: 0 };
+    byCurrency[t.currency].count += 1;
+    byCurrency[t.currency].grossMinor += Math.abs(t.amountMinor);
+  }
+  return {
+    todayCount: today.length, byCurrency,
+    recent: state.transactions.slice(0, 8),
+    intents: Object.values(state.intents).slice(0, 8).map(publicIntent),
+  };
+}
+
+export async function customerWallet() {
+  const state = await loadState();
+  const nets = {};
+  for (const c of ['LRD', 'USD']) {
+    const mine = state.transactions.filter((t) => t.currency === c);
+    nets[c] = {
+      currency: c, balanceMinor: balanceOf(state, CUSTOMER, c),
+      receivedMinor: mine.filter((t) => t.amountMinor > 0).reduce((s, t) => s + t.amountMinor, 0),
+      sentMinor: mine.filter((t) => t.amountMinor < 0).reduce((s, t) => s + Math.abs(t.amountMinor), 0),
+    };
+  }
+  return { user: { name: state.users[0].name, handle: state.users[0].handle, phone: state.users[0].phone, verification: state.users[0].verification }, wallets: nets, recent: state.transactions.slice(0, 6) };
+}

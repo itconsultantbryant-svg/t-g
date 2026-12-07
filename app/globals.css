@@ -1,0 +1,57 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-primary: #5526C7;
+  --color-primary-2: #7546E8;
+  --color-deep: #25104F;
+  --color-surface-dark: #32166D;
+  --color-accent: #F47A22;
+  --color-ink: #201A2D;
+  --color-muted: #837C90;
+  --color-line: #ECE8F2;
+  --color-appbg: #F7F6FA;
+  --color-success: #16845D;
+  --color-error: #D84B57;
+  --font-sans: ui-sans-system, system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --shadow-card: 0 1px 2px rgba(37,16,79,.05), 0 8px 24px -12px rgba(37,16,79,.12);
+  --shadow-pop: 0 12px 40px -8px rgba(37,16,79,.28);
+}
+
+html { scroll-behavior: smooth; }
+body { background: var(--color-appbg); color: var(--color-ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+
+:focus-visible { outline: 3px solid var(--color-accent); outline-offset: 2px; border-radius: 6px; }
+::selection { background: #5526C7; color: #fff; }
+
+/* Light lavender wave artwork as page backdrop (asset: bg-light) */
+.bg-art-light { background: #F7F6FA url('/brand/bg-light.webp') top center / 100% auto no-repeat fixed; }
+@media (max-width: 768px){ .bg-art-light { background-attachment: scroll; } }
+
+/* Dark purple artwork surface (asset: bg-dark) */
+.bg-art-dark { background: #25104F url('/brand/bg-dark.webp') center / cover no-repeat; }
+
+.no-scrollbar::-webkit-scrollbar{display:none}
+.no-scrollbar{scrollbar-width:none}
+
+@keyframes pulse-ring { 0%{transform:scale(.9);opacity:.9} 70%{transform:scale(1.25);opacity:0} 100%{opacity:0} }
+.scan-ring { animation: pulse-ring 1.8s ease-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}
+
+/* ---------- Dark mode (toggled by .dark on <html>) ---------- */
+.dark body { background: #150A2E; color: #F3EFFF; }
+.dark .bg-art-light { background: #150A2E none; }
+.dark .bg-white { background-color: #20113F !important; }
+.dark .bg-white\/90 { background-color: rgba(32,17,63,.92) !important; }
+.dark .bg-white\/95 { background-color: rgba(32,17,63,.95) !important; }
+.dark .bg-appbg { background-color: #2A1850 !important; }
+.dark .text-ink { color: #F3EFFF !important; }
+.dark .text-muted { color: #B9ABDB !important; }
+.dark .border-line { border-color: #3A2A63 !important; }
+.dark .divide-line > :not([hidden]) ~ :not([hidden]) { border-color: #3A2A63 !important; }
+.dark .placeholder\:text-muted\/70::placeholder { color: #9B8CC4 !important; }
+.dark input, .dark select, .dark textarea { color-scheme: dark; }
+.dark .shadow-card, .dark .shadow-pop { box-shadow: 0 12px 40px -12px rgba(0,0,0,.55); }
