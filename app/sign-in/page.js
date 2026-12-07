@@ -7,6 +7,8 @@ import { KeyRound, ShieldCheck } from 'lucide-react';
 import { LogoPrimary, DemoBanner } from '../../components/brand/Brand.jsx';
 import { Button, Field, inputCls, Toast } from '../../components/ui.jsx';
 import { apiFetch, setPersona } from '../../lib/utils.js';
+import { ThemeFlipButton } from '../../components/navigation/TopBar.jsx';
+import { LogoReversed } from '../../components/brand/Brand.jsx';
 
 export default function SignInPage() {
   const router = useRouter();
@@ -38,6 +40,10 @@ export default function SignInPage() {
   return (
     <div className="bg-art-light min-h-dvh">
       <DemoBanner />
+      <div className="mx-auto flex max-w-6xl items-center justify-between px-4 pt-4 sm:px-6">
+        <p className="text-sm font-bold text-muted">Tap&Go secure sign-in</p>
+        <ThemeFlipButton />
+      </div>
       <div className="mx-auto grid max-w-6xl gap-8 px-4 py-8 sm:px-6 lg:grid-cols-2 lg:py-14">
         <div className="flex items-center justify-center">
           <div className="w-full max-w-md rounded-[2rem] border border-line bg-white p-7 shadow-pop">
@@ -77,10 +83,11 @@ export default function SignInPage() {
           </div>
         </div>
 
-        <div className="hidden overflow-hidden rounded-[2rem] shadow-pop lg:block relative">
-          <Image src="/brand/banner-everyday.webp" alt="Tap&Go wallet, card and everyday payments" width={1800} height={600} className="h-full w-full object-cover" />
-          <div className="absolute bottom-0 inset-x-0 bg-gradient-to-t from-deep/80 to-transparent p-8 text-white">
-            <p className="text-xs font-extrabold uppercase tracking-[.2em] text-accent">Tap. Pay. Go.</p>
+        <div className="bg-art-dark hidden flex-col rounded-[2rem] p-8 text-white shadow-pop lg:flex">
+          <LogoReversed className="h-16 w-auto self-start" />
+          <div className="mt-auto">
+            <Image src="/brand/banner-everyday.webp" alt="Tap&Go wallet, card and everyday payments" width={1800} height={600} className="aspect-[3/1] w-full rounded-3xl object-cover" />
+            <p className="mt-6 text-xs font-extrabold uppercase tracking-[.2em] text-accent">Tap. Pay. Go.</p>
             <p className="mt-2 max-w-sm text-lg font-bold">Pay at cafés, supermarkets, pharmacies and taxis — with a receipt you can trust.</p>
           </div>
         </div>

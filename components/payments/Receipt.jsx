@@ -1,5 +1,5 @@
 'use client';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { Share2, Download, Printer, CheckCircle2 } from 'lucide-react';
 import { formatMoney, formatDateTime } from '../../lib/format.js';
 import { Button } from '../ui.jsx';
@@ -28,7 +28,6 @@ function barcodeBars(seed = '') {
 
 export function Receipt({ tx, onShareNote }) {
   const [copied, setCopied] = useState(false);
-  const printRef = useRef(null);
   if (!tx) return null;
   const total = tx.amountMinor + (tx.feeMinor || 0);
   const bars = barcodeBars(tx.ref);
@@ -43,9 +42,9 @@ export function Receipt({ tx, onShareNote }) {
     } catch {}
   }
 
-  function downloadHtml() {
+  function receiptHtml() {
     const rowHtml = rows(tx).map(([k, v]) => `<tr><td>${k}</td><td><strong>${v}</strong></td></tr>`).join('');
-    const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Tap&Go Receipt ${tx.ref}</title>
+    return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Tap&Go Receipt ${tx.ref}</title>
 <style>
   *{box-sizing:border-box;font-family:Arial,Helvetica,sans-serif}
   body{margin:0;background:#F7F6FA;display:flex;justify-content:center;padding:32px 16px}
@@ -57,7 +56,7 @@ export function Receipt({ tx, onShareNote }) {
   .amount{text-align:center;padding:26px 28px 4px}
   .amount .label{font-size:11px;letter-spacing:3px;color:#837C90;font-weight:800}
   .amount .value{font-size:38px;font-weight:800;color:#201A2D;margin-top:6px}
-  .amount .ok{display:inline-flex;margin-top:10px;background:#E8F6F0;color:#16845D;font-weight:800;font-size:12px;padding:6px 14px;border-radius:999px}
+  .amount .ok{display:inline-block;margin-top:10px;background:#E8F6F0;color:#16845D;font-weight:800;font-size:12px;padding:6px 14px;border-radius:999px}
   table{width:calc(100% - 56px);margin:18px 28px;border-collapse:collapse;font-size:14px}
   td{padding:10px 0;border-bottom:1px solid #ECE8F2;color:#837C90}td:last-child{text-align:right;color:#201A2D}
   .total td{border-bottom:none;border-top:2px solid #201A2D;font-size:16px;color:#201A2D}
@@ -69,12 +68,15 @@ export function Receipt({ tx, onShareNote }) {
 <div class="receipt">
   <div class="head"><div class="brand">Tap<span>&amp;</span>Go</div><div class="sub">CASHLESS PAYMENTS</div><span class="demo">DEMO RECEIPT</span></div>
   <div class="amount"><div class="label">TOTAL</div><div class="value">${formatMoney(total, tx.currency)}</div><span class="ok">✓ Confirmed by Tap&Go server</span></div>
-  <table>${rowHtml}<tr class="total"><td><strong>Total debited</strong></td><td><strong>${formatMoney(total, tx.currency)}</strong></td></tr></table>
+  <table>${rowHtml}<tr class="total"><td><strong>Total ${tx.amountMinor < 0 ? 'debited' : 'credited'}</strong></td><td><strong>${formatMoney(total, tx.currency)}</strong></td></tr></table>
   <div class="foot"><div class="bars">${bars.map((w) => `<i style="width:${w}px"></i>`).join('')}</div>
   <div>${tx.ref}</div><div class="tag">Tap. Pay. Go.</div>
   <p>Sandbox receipt — no real funds moved.</p></div>
 </div></body></html>`;
-    const blob = new Blob([html], { type: 'text/html' });
+  }
+
+  function downloadHtml() {
+    const blob = new Blob([receiptHtml()], { type: 'text/html' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = `tapgo-receipt-${tx.ref}.html`;
@@ -84,15 +86,16 @@ export function Receipt({ tx, onShareNote }) {
   }
 
   function printReceipt() {
-    const w = window.open('', '_blank', 'width=520,height=760');
-    if (!w) { downloadHtml(); return; }
-    w.document.write(document.getElementById('tg-receipt-print')?.innerHTML || '');
-    w.document.close(); w.focus(); w.print();
+    const blob = new Blob([receiptHtml()], { type: 'text/html' });
+    const url = URL.createObjectURL(blob);
+    const w = window.open(url, '_blank');
+    if (!w) { window.location.href = url; return; }
+    setTimeout(() => { try { w.focus(); w.print(); } catch {} }, 400);
   }
 
   return (
     <div>
-      <div id="tg-receipt-print" ref={printRef} className="overflow-hidden rounded-[1.75rem] border border-line bg-white shadow-card">
+      <div className="overflow-hidden rounded-[1.75rem] border border-line bg-white shadow-card">
         {/* Receipt header */}
         <div className="bg-art-dark relative px-6 pb-6 pt-5 text-white">
           <div className="flex items-start justify-between gap-3">
@@ -128,7 +131,7 @@ export function Receipt({ tx, onShareNote }) {
           </dl>
 
           <div className="mt-2 flex items-center gap-4">
-            <div className="shrink-0 scale-[.62] origin-left -my-6 -mr-8"><DemoQr value={tx.ref} size={120} caption="" /></div>
+            <div className="shrink-0"><DemoQr value={tx.ref} size={104} caption="" /></div>
             <div className="min-w-0 flex-1">
               <div className="flex h-11 items-stretch gap-[2px]" aria-hidden>
                 {bars.map((w, i) => <span key={i} className="bg-ink" style={{ width: w }} />)}

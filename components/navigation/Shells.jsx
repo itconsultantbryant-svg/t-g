@@ -183,7 +183,7 @@ export function OpsShell({ children }) {
           </nav>
         </div>
       </div>
-      {!denied && <ChatBar channel="support_agent" />}
+      {!denied && <ChatBar channel="merchant_owner" title="Merchant Support Inbox" subtitle="Live thread with merchants · sandbox" />}
     </div>
   );
 }

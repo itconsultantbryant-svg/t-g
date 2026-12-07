@@ -225,3 +225,22 @@ function NotifBadge({ role }) {
   if (!unread) return null;
   return <span aria-label={`${unread} unread`} className="absolute -right-0.5 -top-0.5 grid h-5 min-w-5 place-items-center rounded-full bg-accent px-1 text-[10px] font-extrabold text-white">{unread > 9 ? '9+' : unread}</span>;
 }
+
+/** Standalone Light/Dark flip button (used on public landing & sign-in headers). */
+export function ThemeFlipButton({ className = '' }) {
+  const [theme, setThemeState] = useState('light');
+  useEffect(() => {
+    setThemeState(currentTheme());
+    const onTheme = (e) => setThemeState(e.detail || currentTheme());
+    window.addEventListener('tg-theme', onTheme);
+    return () => window.removeEventListener('tg-theme', onTheme);
+  }, []);
+  return (
+    <button onClick={() => { const next = theme === 'dark' ? 'light' : 'dark'; setThemeState(next); applyTheme(next); }}
+      aria-label={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} Mode`} aria-pressed={theme === 'dark'}
+      className={`inline-flex items-center gap-2 rounded-full border border-line bg-white px-3.5 py-2 text-sm font-semibold text-ink shadow-sm transition hover:border-primary/40 ${className}`}>
+      {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
+      <span className="hidden sm:inline">{theme === 'dark' ? 'Light Mode' : 'Dark Mode'}</span>
+    </button>
+  );
+}

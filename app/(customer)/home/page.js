@@ -21,6 +21,10 @@ export default function HomePage() {
   }
   useEffect(() => { load(); }, []);
   useEffect(() => {
+    const t = setInterval(() => { if (!document.hidden) load(); }, 10000); // live balance refresh
+    return () => clearInterval(t);
+  }, []);
+  useEffect(() => {
     const on = () => setOffline(false), off = () => setOffline(true);
     window.addEventListener('online', on); window.addEventListener('offline', off);
     return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off); };

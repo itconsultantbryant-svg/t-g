@@ -55,3 +55,8 @@ body { background: var(--color-appbg); color: var(--color-ink); font-family: var
 .dark .placeholder\:text-muted\/70::placeholder { color: #9B8CC4 !important; }
 .dark input, .dark select, .dark textarea { color-scheme: dark; }
 .dark .shadow-card, .dark .shadow-pop { box-shadow: 0 12px 40px -12px rgba(0,0,0,.55); }
+
+.dark .bg-line\/60 { background-color: #2A1850 !important; }
+.dark .hover\:bg-line:hover { background-color: #3A2A63 !important; }
+.dark .divide-line { border-color: #3A2A63; }
+.dark table thead { color: #B9ABDB; }

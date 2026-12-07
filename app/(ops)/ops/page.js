@@ -11,7 +11,12 @@ export default function OpsOverview() {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [toast, setToast] = useState(null);
-  useEffect(() => { apiFetch('/api/ops/overview').then(setData).catch((e) => setError(e.message)); }, []);
+  useEffect(() => {
+    const load = () => apiFetch('/api/ops/overview').then(setData).catch((e) => setError(e.message));
+    load();
+    const t = setInterval(() => { if (!document.hidden) load(); }, 10000);
+    return () => clearInterval(t);
+  }, []);
   const say = (m, e = false) => { setToast({ message: m, error: e }); setTimeout(() => setToast(null), 3200); };
 
   return (
@@ -40,7 +45,7 @@ export default function OpsOverview() {
 
           <div className="mt-4 grid gap-4 lg:grid-cols-2">
             <div className="overflow-hidden rounded-3xl shadow-card">
-              <img src="/brand/banner-everyday.webp" alt="Tap&Go operations illustration — card, phone and payment icons" className="h-32 w-full object-cover" />
+              <img src="/brand/banner-everyday.webp" alt="Tap&Go operations illustration — card, phone and payment icons" className="aspect-[3/1] w-full object-cover" />
             </div>
             <Card>
               <h2 className="font-extrabold">Provider & integration health</h2>

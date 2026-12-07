@@ -5,7 +5,7 @@ import { MessageCircle, Send, X } from 'lucide-react';
 import { apiFetch, cn, getPersona } from '../lib/utils.js';
 
 /** Floating support chat for Merchant & Operations dashboards (sandbox). */
-export default function ChatBar({ channel }) {
+export default function ChatBar({ channel, title = 'Tap&Go Support', subtitle = 'Sandbox chat · replies in seconds' }) {
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState([]);
   const [text, setText] = useState('');
@@ -58,8 +58,8 @@ export default function ChatBar({ channel }) {
             <header className="bg-art-dark flex items-center gap-3 px-4 py-3.5 text-white">
               <span className="grid h-9 w-9 place-items-center rounded-full bg-accent font-extrabold">T</span>
               <span className="flex-1">
-                <span className="block text-sm font-extrabold">Tap&Go Support</span>
-                <span className="block text-[11px] text-white/70">Sandbox chat · replies in seconds</span>
+                <span className="block text-sm font-extrabold">{title}</span>
+                <span className="block text-[11px] text-white/70">{subtitle}</span>
               </span>
               <button onClick={() => setOpen(false)} aria-label="Close chat" className="grid h-8 w-8 place-items-center rounded-full bg-white/15 hover:bg-white/25"><X size={16} /></button>
             </header>

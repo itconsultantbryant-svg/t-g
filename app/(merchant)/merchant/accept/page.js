@@ -93,7 +93,7 @@ export default function AcceptPage() {
           <AnimatePresence mode="wait">
             {!intent ? (
               <motion.div key="empty" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="flex h-full flex-col items-center justify-center py-8 text-center">
-                <Image src="/brand/banner-cafe.webp" alt="Customer paying at your counter with Tap&Go" width={1800} height={600} className="mb-5 h-36 w-full rounded-2xl object-cover" />
+                <Image src="/brand/banner-cafe.webp" alt="Customer paying at your counter with Tap&Go" width={1800} height={600} className="mb-5 aspect-[3/1] w-full rounded-2xl object-cover" />
                 <p className="font-extrabold">No active code</p>
                 <p className="mt-1 max-w-xs text-sm text-muted">Enter an amount and create a code — it will appear here with a live waiting/paid status.</p>
               </motion.div>

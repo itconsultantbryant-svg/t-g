@@ -7,6 +7,7 @@ import { ScanLine, ShieldCheck, Zap, Store, CreditCard, ArrowRight, BadgeCheck, 
 import { LogoPrimary, LogoReversed, DemoBanner } from '../components/brand/Brand.jsx';
 import { Button } from '../components/ui.jsx';
 import { setPersona, PERSONAS, cn } from '../lib/utils.js';
+import { ThemeFlipButton } from '../components/navigation/TopBar.jsx';
 
 const SLIDES = [
   { src: '/brand/banner-cafe.webp', alt: 'Customer tapping a phone to pay at a Monrovia café counter', kicker: 'Everyday payments', title: 'Tap your phone. Pay in seconds.', text: 'Restaurants, shops, supermarkets and taxis across Monrovia & Paynesville.' },
@@ -33,7 +34,8 @@ export default function LandingPage() {
           <a href="#merchants" className="hover:text-primary">For merchants</a>
           <a href="#cards" className="hover:text-primary">Cards</a>
         </nav>
-        <div className="flex gap-2">
+        <div className="flex items-center gap-2">
+          <ThemeFlipButton />
           <Button variant="ghost" onClick={() => router.push('/sign-in')}>Sign in</Button>
           <Button onClick={() => enter('customer')}>Open demo wallet <ArrowRight size={16} /></Button>
         </div>
@@ -105,7 +107,7 @@ export default function LandingPage() {
 
         <section id="merchants" className="grid items-center gap-6 py-10 md:grid-cols-2">
           <div className="overflow-hidden rounded-[2rem] shadow-card">
-            <Image src="/brand/banner-cafe.webp" alt="Customer paying a café merchant with Tap&Go in Monrovia" width={1800} height={600} className="h-full w-full object-cover" />
+            <Image src="/brand/banner-cafe.webp" alt="Customer paying a café merchant with Tap&Go in Monrovia" width={1800} height={600} className="aspect-[3/1] w-full object-cover" />
           </div>
           <div>
             <p className="text-xs font-extrabold uppercase tracking-[.2em] text-accent">For merchants</p>
@@ -123,7 +125,7 @@ export default function LandingPage() {
             <Button variant="outline" className="mt-5" onClick={() => enter('customer')}>View my cards <ArrowRight size={16} /></Button>
           </div>
           <div className="order-1 overflow-hidden rounded-[2rem] shadow-card md:order-2">
-            <Image src="/brand/banner-card.webp" alt="Tap&Go contactless card beside a phone" width={1800} height={600} className="h-full w-full object-cover" />
+            <Image src="/brand/banner-card.webp" alt="Tap&Go contactless card beside a phone" width={1800} height={600} className="aspect-[3/1] w-full object-cover" />
           </div>
         </section>
       </main>

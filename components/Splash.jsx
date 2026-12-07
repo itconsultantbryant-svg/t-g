@@ -10,15 +10,8 @@ export default function Splash() {
   const [visible, setVisible] = useState(true);
 
   useEffect(() => {
-    if (typeof window !== 'undefined' && sessionStorage.getItem('tg_splashed')) {
-      setVisible(false);
-      return;
-    }
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    const t = setTimeout(() => {
-      setVisible(false);
-      try { sessionStorage.setItem('tg_splashed', '1'); } catch {}
-    }, reduce ? 500 : 2300);
+    const t = setTimeout(() => setVisible(false), reduce ? 500 : 2300);
     return () => clearTimeout(t);
   }, []);
 

@@ -37,7 +37,7 @@ export default function CardsPage() {
         <div className="grid gap-4 lg:grid-cols-2">
           <div>
             <div className="relative overflow-hidden rounded-[1.75rem] shadow-pop">
-              <Image src="/brand/banner-card.webp" alt="Tap&Go contactless card design" width={1800} height={600} className="h-56 w-full object-cover sm:h-64" />
+              <Image src="/brand/banner-card.webp" alt="Tap&Go contactless card design" width={1800} height={600} className="aspect-[2/1] w-full object-cover object-[72%_center]" />
               <div className="absolute inset-0 bg-gradient-to-t from-deep/75 via-transparent to-transparent" />
               <div className="absolute inset-x-0 bottom-0 flex items-end justify-between p-6 text-white">
                 <div>

@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import { Search, Download, LifeBuoy, ReceiptText } from 'lucide-react';
 import { Button, Card, Field, inputCls, PageHeader, StatusChip, Modal, EmptyState, SkeletonRows, Toast } from '../../../components/ui.jsx';
@@ -17,16 +17,23 @@ export default function ActivityPage() {
   const [toast, setToast] = useState(null);
   const say = (m, e = false) => { setToast({ message: m, error: e }); setTimeout(() => setToast(null), 3400); };
 
-  useEffect(() => {
-    const t = setTimeout(async () => {
-      try {
-        const params = new URLSearchParams({ q, status, currency, type });
-        const r = await apiFetch(`/api/transactions?${params}`);
-        setRows(r.transactions);
-      } catch (e) { say(e.message, true); setRows([]); }
-    }, 180);
-    return () => clearTimeout(t);
+  const loadRows = useCallback(async () => {
+    try {
+      const params = new URLSearchParams({ q, status, currency, type });
+      const r = await apiFetch(`/api/transactions?${params}`);
+      setRows(r.transactions);
+    } catch (e) { say(e.message, true); setRows([]); }
   }, [q, status, currency, type]);
+
+  useEffect(() => {
+    const t = setTimeout(loadRows, 180);
+    return () => clearTimeout(t);
+  }, [loadRows]);
+
+  useEffect(() => {
+    const t = setInterval(() => { if (!document.hidden) loadRows(); }, 8000); // live activity
+    return () => clearInterval(t);
+  }, [loadRows]);
 
   const summary = useMemo(() => ({
     inMinor: (rows || []).filter((r) => r.amountMinor > 0).reduce((s, r) => s + r.amountMinor, 0),

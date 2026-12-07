@@ -13,7 +13,10 @@ export default function MerchantOverview() {
   const [error, setError] = useState('');
   const [toast, setToast] = useState(null);
   useEffect(() => {
-    apiFetch('/api/merchant/overview').then(setData).catch((e) => setError(e.message));
+    const load = () => apiFetch('/api/merchant/overview').then(setData).catch((e) => setError(e.message));
+    load();
+    const t = setInterval(() => { if (!document.hidden) load(); }, 8000); // live sales/codes
+    return () => clearInterval(t);
   }, []);
   const say = (m, e = false) => { setToast({ message: m, error: e }); setTimeout(() => setToast(null), 3200); };
 
@@ -55,7 +58,7 @@ export default function MerchantOverview() {
             </Card>
             <div className="space-y-4 lg:col-span-2">
               <div className="overflow-hidden rounded-3xl shadow-card">
-                <Image src="/brand/banner-everyday.webp" alt="Tap&Go merchant payments" width={1800} height={600} className="h-40 w-full object-cover" />
+                <Image src="/brand/banner-everyday.webp" alt="Tap&Go merchant payments" width={1800} height={600} className="aspect-[3/1] w-full object-cover" />
               </div>
               <Card>
                 <h2 className="font-extrabold">Service notices</h2>
