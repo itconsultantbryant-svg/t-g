@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { motion } from 'motion/react';
-import { Eye, EyeOff, ScanLine, ArrowLeftRight, QrCode, Wallet, CreditCard, ReceiptText, TrendingDown, TrendingUp, Plus, ArrowRight, AlertTriangle } from 'lucide-react';
+import { Eye, EyeOff, ScanLine, ArrowLeftRight, QrCode, Wallet, CreditCard, ReceiptText, TrendingDown, TrendingUp, Plus, ArrowRight, AlertTriangle, Banknote } from 'lucide-react';
 import { Button, Card, StatusChip, SkeletonRows, EmptyState } from '../../../components/ui.jsx';
 import { apiFetch, cn } from '../../../lib/utils.js';
 import { formatMoney, formatDateTime } from '../../../lib/format.js';
@@ -105,6 +105,9 @@ export default function HomePage() {
                   </Link>
                 ))}
               </div>
+              <Link href="/wallet#withdraw" className="mt-2.5 flex items-center justify-center gap-2 rounded-2xl border border-accent/50 bg-orange-50 px-4 py-3 text-sm font-extrabold text-accent transition hover:bg-orange-100">
+                <Banknote size={18} /> Withdraw cash
+              </Link>
               <Link href="/wallet" className="mt-4 inline-flex items-center gap-1 text-sm font-bold text-primary">Open wallet <ArrowRight size={15} /></Link>
             </Card>
           </div>
@@ -147,6 +150,7 @@ export default function HomePage() {
                 <h2 className="font-extrabold">Helpful shortcuts</h2>
                 <ul className="mt-3 space-y-2.5 text-sm">
                   <li><Link href="/wallet" className="font-semibold text-primary hover:underline">Fund wallet from Orange Money (sandbox)</Link></li>
+                  <li><Link href="/wallet#withdraw" className="font-semibold text-primary hover:underline">Withdraw cash to Orange Money</Link></li>
                   <li><Link href="/cards" className="font-semibold text-primary hover:underline">Freeze or manage my card</Link></li>
                   <li><Link href="/profile" className="font-semibold text-primary hover:underline">Identity verification — Verified</Link></li>
                   <li><Link href="/help" className="font-semibold text-primary hover:underline">Report a problem with a payment</Link></li>

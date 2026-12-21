@@ -73,7 +73,7 @@ export default function ActivityPage() {
           <Field label="Currency" htmlFor="cu"><select id="cu" className={inputCls} value={currency} onChange={(e) => setCurrency(e.target.value)}><option value="all">All currencies</option><option>LRD</option><option>USD</option></select></Field>
           <Field label="Type" htmlFor="ty">
             <select id="ty" className={inputCls} value={type} onChange={(e) => setType(e.target.value)}>
-              <option value="all">All types</option><option value="merchant_payment">Merchant payment</option><option value="transfer_in">Received</option><option value="transfer_out">Sent</option><option value="funding">Funding</option>
+              <option value="all">All types</option><option value="merchant_payment">Merchant payment</option><option value="transfer_in">Received</option><option value="transfer_out">Sent</option><option value="funding">Funding</option><option value="withdrawal">Withdrawals</option>
             </select>
           </Field>
         </div>

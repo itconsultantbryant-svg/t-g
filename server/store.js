@@ -50,6 +50,7 @@ export function seedState() {
     otps: {},
     intents: {}, // code -> payment intent
     funding: {}, // id -> funding intent
+    withdrawals: {}, // id -> withdrawal intent
     idempotency: {}, // key -> result
     notifications: [],
     events: [],

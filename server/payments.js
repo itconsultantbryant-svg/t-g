@@ -216,6 +216,78 @@ export async function confirmFunding(id, outcome) {
   return { ok: true, intent };
 }
 
+// ---------- Withdrawal / cash-out (sandbox) ----------
+// PIN-authorized request -> provider webhook confirms -> ledger debit.
+// No debit ever posts before the signed webhook confirms success.
+export const WITHDRAW_MIN_MINOR = 10000;        // L$100.00 / $100.00
+export const WITHDRAW_MAX_MINOR = 5000000;      // L$50,000.00 / $50,000.00 per request
+
+export async function createWithdrawalIntent({ provider, amountMinor, currency, destination, pin, idempotencyKey, userId }) {
+  const state = await loadState();
+  const ownerId = userId || CUSTOMER;
+  if (state.idempotency[idempotencyKey]) return { ok: true, replayed: true, intent: state.idempotency[idempotencyKey] };
+  if (provider !== 'orange_money') return { ok: false, error: 'Bank cash-out is not enabled yet. Use Orange Money (sandbox).' };
+  if (!verifyPin(state, ownerId, pin)) return { ok: false, error: 'Incorrect PIN.' };
+  if (amountMinor < WITHDRAW_MIN_MINOR) return { ok: false, error: `Minimum withdrawal is ${currency} ${WITHDRAW_MIN_MINOR / 100}.` };
+  if (amountMinor > WITHDRAW_MAX_MINOR) return { ok: false, error: `Maximum per withdrawal is ${currency} ${WITHDRAW_MAX_MINOR / 100}.` };
+  const feeMinor = demoFeeMinor(amountMinor);
+  const totalMinor = amountMinor + feeMinor;
+  if (balanceOf(state, ownerId, currency) < totalMinor) {
+    return { ok: false, error: 'Insufficient balance for this withdrawal + fee.' };
+  }
+  const id = newId('wd');
+  const intent = {
+    id, provider, amountMinor, feeMinor, totalMinor, currency,
+    destination: destination || '', status: 'pending',
+    ref: newRef('WD'), userId: ownerId, createdAt: new Date().toISOString(),
+  };
+  state.withdrawals ||= {};
+  state.withdrawals[id] = intent;
+  state.idempotency[idempotencyKey] = intent;
+  audit(state, ownerId, 'withdrawal.request', 'withdrawal', id, intent.ref);
+  await saveState(state);
+  return { ok: true, intent };
+}
+
+export async function confirmWithdrawal(id, outcome) {
+  const state = await loadState();
+  state.withdrawals ||= {};
+  const intent = state.withdrawals[id];
+  if (!intent) return { ok: false, error: 'Withdrawal not found.' };
+  if (intent.status !== 'pending') return { ok: true, replayed: true, intent };
+  const ownerId = intent.userId || CUSTOMER;
+  if (outcome === 'failed') {
+    intent.status = 'failed';
+    audit(state, 'provider-webhook', 'withdrawal.failed', 'withdrawal', id, intent.ref);
+    notify(state, 'customer', 'withdrawal', 'Withdrawal failed', `${intent.ref} · ${intent.currency} ${intent.amountMinor} was not sent`, '/wallet');
+    await saveState(state);
+    return { ok: true, intent };
+  }
+  // Re-check funds at settlement (balance may have moved since request).
+  if (balanceOf(state, ownerId, intent.currency) < intent.totalMinor) {
+    intent.status = 'failed';
+    audit(state, 'provider-webhook', 'withdrawal.failed_insufficient', 'withdrawal', id, intent.ref);
+    await saveState(state);
+    return { ok: true, intent };
+  }
+  const wallet = walletIdFor(state, ownerId, intent.currency);
+  postLedger(state, wallet, intent.currency, -intent.amountMinor, intent.ref, `Cash-out via Orange Money (sandbox) → ${intent.destination}`);
+  if (intent.feeMinor > 0) postLedger(state, wallet, intent.currency, -intent.feeMinor, intent.ref, 'Tap&Go withdrawal fee (demo)');
+  postLedger(state, 'ledger:cashout_payable', intent.currency, intent.amountMinor, intent.ref, `Payable to Orange Money for ${intent.destination}`);
+  postLedger(state, 'ledger:fees', intent.currency, intent.feeMinor, intent.ref, 'Tap&Go fee income (demo)');
+  intent.status = 'successful';
+  recordTransaction(state, {
+    id: newId('txn'), ref: intent.ref, counterparty: 'Cash-out · Orange Money',
+    detail: `To ${intent.destination} (sandbox)`,
+    amountMinor: -intent.amountMinor, currency: intent.currency, type: 'withdrawal', status: 'confirmed',
+    feeMinor: intent.feeMinor, method: 'Orange Money (sandbox)', userId: ownerId, createdAt: new Date().toISOString(),
+  });
+  audit(state, 'provider-webhook', 'withdrawal.confirm', 'withdrawal', id, intent.ref);
+  notify(state, 'customer', 'withdrawal', 'Cash sent', `${intent.currency} ${intent.amountMinor} sent to ${intent.destination} · ${intent.ref}`, '/wallet');
+  await saveState(state);
+  return { ok: true, intent };
+}
+
 export async function merchantOverview() {
   const state = await loadState();
   const txns = state.transactions.filter((t) => t.type === 'merchant_payment' && t.status === 'confirmed');
