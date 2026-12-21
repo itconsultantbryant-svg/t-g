@@ -1,8 +1,8 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { motion } from 'motion/react';
-import { Search } from 'lucide-react';
-import { Card, Field, inputCls, PageHeader, StatusChip, SkeletonRows, Toast, EmptyState } from '../../../../components/ui.jsx';
+import { Search, Undo2 } from 'lucide-react';
+import { Button, Card, Field, inputCls, PageHeader, StatusChip, SkeletonRows, Toast, EmptyState } from '../../../../components/ui.jsx';
 import { apiFetch, cn } from '../../../../lib/utils.js';
 import { formatMoney, formatDateTime } from '../../../../lib/format.js';
 
@@ -13,17 +13,32 @@ export default function OpsTransactions() {
   const [toast, setToast] = useState(null);
   const say = (m, e = false) => { setToast({ message: m, error: e }); setTimeout(() => setToast(null), 3200); };
 
-  useEffect(() => {
-    const t = setTimeout(async () => {
-      try { const r = await apiFetch(`/api/transactions?q=${encodeURIComponent(q)}&status=${status}`); setRows(r.transactions); }
-      catch (e) { say(e.message, true); setRows([]); }
-    }, 180);
-    return () => clearTimeout(t);
+  const loadRows = useCallback(async () => {
+    try { const r = await apiFetch(`/api/transactions?q=${encodeURIComponent(q)}&status=${status}`); setRows(r.transactions); }
+    catch (e) { say(e.message, true); setRows([]); }
   }, [q, status]);
+  useEffect(() => {
+    const t = setTimeout(loadRows, 180);
+    return () => clearTimeout(t);
+  }, [loadRows]);
+  useEffect(() => {
+    const t = setInterval(() => { if (!document.hidden) loadRows(); }, 8000);
+    return () => clearInterval(t);
+  }, [loadRows]);
+
+  async function refund(t) {
+    if (!confirm(`Refund ${t.ref} (${formatMoney(Math.abs(t.amountMinor) + (t.feeMinor || 0), t.currency)}) by compensating ledger entries?`)) return;
+    try {
+      const r = await apiFetch('/api/ops/actions', { method: 'POST', body: { action: 'payment.refund', targetType: 'transaction', targetId: t.ref, reason: 'Ops refund from transaction lookup' } });
+      say(`Refunded — new entry ${r.transaction.ref}. Original kept for audit.`);
+      const fresh = await apiFetch(`/api/transactions?q=${encodeURIComponent(q)}&status=${status}`);
+      setRows(fresh.transactions);
+    } catch (e) { say(e.message, true); }
+  }
 
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
-      <PageHeader title="Transaction lookup" subtitle="Search by internal/provider reference, counterparty or amount context." />
+      <PageHeader title="Transaction lookup" />
       <Card className="mb-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Search" htmlFor="q">
@@ -45,6 +60,9 @@ export default function OpsTransactions() {
               </span>
               <span className="text-right"><span className="block text-sm font-extrabold">{formatMoney(t.amountMinor, t.currency)}</span><span className="block text-xs text-muted">Fee {formatMoney(t.feeMinor, t.currency)}</span></span>
               <StatusChip status={t.status} />
+              {t.type === 'merchant_payment' && t.status === 'confirmed' && (
+                <Button variant="outline" className="!py-1.5 !text-xs" onClick={() => refund(t)}><Undo2 size={14} /> Refund</Button>
+              )}
             </li>
           ))}
         </ul></Card>

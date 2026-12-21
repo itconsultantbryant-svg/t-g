@@ -8,6 +8,7 @@ export async function POST(req) {
   if (!parsed.success) return fail(parsed.error.issues[0]?.message || 'Invalid funding request.');
   const u = await getSessionUser(req);
   const intent = await createFundingIntent({ ...parsed.data, userId: u?.id });
+  if (intent && intent.ok === false) return fail(intent.error, 422);
   const webhookPayload = { fundingId: intent.id, outcome: 'success' };
   // Sandbox: the "provider" approval is simulated by calling our own webhook
   // with a valid HMAC from the client stepper (see Wallet page). In production

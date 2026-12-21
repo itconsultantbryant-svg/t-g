@@ -123,6 +123,7 @@ export default function LandingPage() {
               Tap. Pay. <span className="text-accent">Go.</span>
             </h1>
             <p className="mt-4 max-w-md text-lg text-muted">Pay by QR. Send money. Get a receipt — instantly.</p>
+            <p className="mt-2 text-xs font-extrabold uppercase tracking-[.18em] text-primary">Easy · Quick · Instant · Cashless</p>
             <div className="mt-7 flex flex-wrap gap-3">
               <Link href="/sign-in?mode=signup"
                 className="inline-flex items-center gap-2 rounded-full bg-accent px-6 py-3 text-base font-bold text-white shadow-sm transition hover:brightness-105 active:scale-[.98]">

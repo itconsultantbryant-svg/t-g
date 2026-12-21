@@ -8,13 +8,16 @@ import { formatMoney, parseAmountToMinor, demoFeeMinor } from '../../../lib/form
 
 const FUND_PROVIDERS = [
   { id: 'orange_money', icon: Smartphone, name: 'Orange Money', desc: 'Sandbox — signed webhook approval.', enabled: true },
+  { id: 'mtn_momo', icon: Smartphone, name: 'MTN MoMo', desc: 'Sandbox — signed webhook approval.', enabled: true },
   { id: 'bank_transfer', icon: Landmark, name: 'Bank transfer', desc: 'Not yet enabled.', enabled: false },
   { id: 'tapgo_wallet', icon: ArrowLeftRight, name: 'Tap&Go wallet transfer', desc: 'Use Send money instead.', enabled: true },
 ];
 const WITHDRAW_PROVIDERS = [
   { id: 'orange_money', icon: Smartphone, name: 'Orange Money', desc: 'Sandbox payout — confirmed by webhook.' },
+  { id: 'mtn_momo', icon: Smartphone, name: 'MTN MoMo', desc: 'Sandbox payout — confirmed by webhook.' },
   { id: 'bank_transfer', icon: Landmark, name: 'Bank transfer', desc: 'Not yet enabled.', enabled: false },
 ];
+const providerName = (id) => WITHDRAW_PROVIDERS.find((x) => x.id === id)?.name || FUND_PROVIDERS.find((x) => x.id === id)?.name || id;
 
 export default function WalletPage() {
   const [wallets, setWallets] = useState(null);
@@ -107,7 +110,7 @@ export default function WalletPage() {
           </Card>
           <Card>
             <h2 className="flex items-center gap-2 font-extrabold"><Banknote size={18} className="text-primary" /> Cash-out</h2>
-            <p className="mt-1.5 text-sm text-muted">Withdraw to Orange Money (sandbox). Min L$100 / $100 · max L$50,000 per request. Debit posts only after provider confirmation.</p>
+            <p className="mt-1.5 text-sm text-muted">Withdraw to Orange Money or MTN MoMo (sandbox). Debit posts only after provider confirmation.</p>
             <Button variant="accent" className="mt-3.5" onClick={() => setTab('withdraw')}><Banknote size={16} /> Withdraw cash</Button>
           </Card>
         </div>
@@ -148,7 +151,7 @@ export default function WalletPage() {
                     <Field label="Amount" htmlFor="amt"><input id="amt" className={inputCls} value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" required /></Field>
                     <Field label="Currency" htmlFor="cur"><select id="cur" className={inputCls} value={currency} onChange={(e) => setCurrency(e.target.value)}><option>LRD</option><option>USD</option></select></Field>
                   </div>
-                  <Field label="Orange Money number" htmlFor="phone">
+                  <Field label={`${providerName(provider)} number`} htmlFor="phone">
                     <input id="phone" className={inputCls} value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" placeholder="+231…" />
                   </Field>
                   <div className="flex flex-wrap gap-2">
@@ -178,7 +181,7 @@ export default function WalletPage() {
                   <Field label="Amount" htmlFor="wd-amt"><input id="wd-amt" className={inputCls} value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" required /></Field>
                   <Field label="Currency" htmlFor="wd-cur"><select id="wd-cur" className={inputCls} value={currency} onChange={(e) => setCurrency(e.target.value)}><option>LRD</option><option>USD</option></select></Field>
                 </div>
-                <Field label="Orange Money number" htmlFor="wd-phone" hint="Sandbox only — no real money moves.">
+                <Field label={`${providerName(provider)} number`} htmlFor="wd-phone" hint="Sandbox only — no real money moves.">
                   <input id="wd-phone" className={inputCls} value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" placeholder="+231…" required />
                 </Field>
                 {minor > 0 && (
@@ -208,7 +211,7 @@ export default function WalletPage() {
           {intent && (
             <div className="mt-4 flex items-center gap-3 rounded-2xl border border-line px-4 py-3.5" role="status">
               {intentIcon}
-              <span className="flex-1 text-sm"><strong>{intent.ref}</strong> · {formatMoney(intent.amountMinor, intent.currency)} via {String(intent.provider).replace('_', ' ')}</span>
+              <span className="flex-1 text-sm"><strong>{intent.ref}</strong> · {formatMoney(intent.amountMinor, intent.currency)} via {providerName(intent.provider)}</span>
               <StatusChip status={intent.status} />
             </div>
           )}
@@ -217,7 +220,7 @@ export default function WalletPage() {
 
       <Modal open={pinOpen} onClose={() => setPinOpen(false)} title="Confirm withdrawal">
         <p className="text-sm text-muted">
-          Send <strong className="text-ink">{formatMoney(minor || 0, currency)}</strong> to <strong className="text-ink">{phone}</strong> via Orange Money (sandbox).
+          Send <strong className="text-ink">{formatMoney(minor || 0, currency)}</strong> to <strong className="text-ink">{phone}</strong> via {providerName(provider)} (sandbox).
           Total debit <strong className="text-ink">{formatMoney((minor || 0) + wdFee, currency)}</strong> incl. fee.
         </p>
         <div className="mt-5"><PinPad value={pin} onChange={setPin} /></div>

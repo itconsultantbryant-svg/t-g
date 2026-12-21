@@ -4,7 +4,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import {
   Home, ArrowLeftRight, ScanLine, CreditCard, User, HelpCircle, Wallet,
-  QrCode, ReceiptText, Scale, Users, ShieldAlert, LifeBuoy, ScrollText, Building2,
+  QrCode, ReceiptText, Scale, Users, ShieldAlert, LifeBuoy, ScrollText, Building2, ArrowLeftRight as MoneyFlowsIcon,
 } from 'lucide-react';
 import { LogoPrimary, LogoReversed, DemoBanner } from '../brand/Brand.jsx';
 import TopBar from './TopBar.jsx';
@@ -42,6 +42,8 @@ const OPS_NAV = [
   { href: '/ops', icon: Home, label: 'Operations dashboard' },
   { href: '/ops/transactions', icon: ReceiptText, label: 'Transactions' },
   { href: '/ops/merchants', icon: Building2, label: 'Merchants' },
+  { href: '/ops/users', icon: Users, label: 'Users' },
+  { href: '/ops/moneyflows', icon: MoneyFlowsIcon, label: 'Money flows' },
   { href: '/ops/risk', icon: ShieldAlert, label: 'Risk queue' },
   { href: '/ops/support', icon: LifeBuoy, label: 'Support tickets' },
   { href: '/ops/audit', icon: ScrollText, label: 'Audit log' },

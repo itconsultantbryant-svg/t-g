@@ -10,7 +10,7 @@ export default function OpsMerchants() {
   const [toast, setToast] = useState(null);
   const say = (m, e = false) => { setToast({ message: m, error: e }); setTimeout(() => setToast(null), 3400); };
   const load = useCallback(async () => { try { setData(await apiFetch('/api/ops/actions')); } catch (e) { say(e.message, true); } }, []);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { load(); const t = setInterval(() => { if (!document.hidden) load(); }, 8000); return () => clearInterval(t); }, [load]);
 
   async function decide(m, decision) {
     try {

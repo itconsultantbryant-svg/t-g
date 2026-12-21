@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test": "node --test tests/money.test.js tests/auth.test.js tests/withdrawal.test.js",
+    "test": "node --test tests/money.test.js tests/auth.test.js tests/withdrawal.test.js tests/tap.test.js",
     "db:setup": "node scripts/setup-db.mjs"
   },
   "dependencies": {

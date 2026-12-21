@@ -51,6 +51,11 @@ export function seedState() {
     intents: {}, // code -> payment intent
     funding: {}, // id -> funding intent
     withdrawals: {}, // id -> withdrawal intent
+    tapSessions: {}, // id -> device-tap receive session
+    config: {
+      flags: { orange_money: true, mtn_momo: true, bank_transfer: false },
+      fees: { merchantRate: 0.012, withdrawFeeRate: 0.01, fundingFeeRate: 0.005 },
+    },
     idempotency: {}, // key -> result
     notifications: [],
     events: [],

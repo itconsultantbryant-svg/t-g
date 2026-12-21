@@ -12,6 +12,23 @@ import {
 import { demoFeeMinor } from '../lib/format.js';
 
 const CUSTOMER = 'usr_hawa';
+export const PROVIDER_LABELS = { orange_money: 'Orange Money', mtn_momo: 'MTN MoMo', bank_transfer: 'Bank transfer', tapgo_wallet: 'Tap&Go wallet' };
+export function providerLabel(id) { return PROVIDER_LABELS[id] || id; }
+export function ensureConfig(state) {
+  state.config ||= { flags: { orange_money: true, mtn_momo: true, bank_transfer: false }, fees: { merchantRate: 0.012, withdrawFeeRate: 0.01, fundingFeeRate: 0.005 } };
+  state.config.flags ||= { orange_money: true, mtn_momo: true, bank_transfer: false };
+  state.config.fees ||= { merchantRate: 0.012, withdrawFeeRate: 0.01, fundingFeeRate: 0.005 };
+  state.withdrawals ||= {}; state.tapSessions ||= {};
+  return state.config;
+}
+export function assertNotFrozen(state, userId) {
+  const u = state.users.find((x) => x.id === userId);
+  return u && u.status === 'Frozen' ? 'This account is frozen. Contact support.' : null;
+}
+export function isProviderEnabled(state, provider) {
+  return ensureConfig(state).flags[provider] !== false;
+}
+
 
 export function resolveIntentIn(state, code) {
   const intent = state.intents[String(code).trim().toUpperCase()];
@@ -43,6 +60,7 @@ export async function resolveIntent(code) {
 export async function authorizeIntent({ code, currency, pin, idempotencyKey, simulateDelay, userId }) {
   const payerId = userId || CUSTOMER;
   const state = await loadState();
+  { const fr = assertNotFrozen(state, payerId); if (fr) return { ok: false, error: fr }; }
   if (state.idempotency[idempotencyKey]) return { ok: true, replayed: true, ...state.idempotency[idempotencyKey] };
 
   const resolved = resolveIntentIn(state, code);
@@ -133,6 +151,7 @@ export async function sendTransfer({ recipientId, amountMinor, currency, note, p
   if (state.idempotency[idempotencyKey]) return { ok: true, replayed: true, ...state.idempotency[idempotencyKey] };
   const recipient = state.users.find((u) => u.id === recipientId) || state.directory.find((d) => d.id === recipientId);
   if (!recipient) return { ok: false, error: 'Recipient not found.' };
+  { const fr = assertNotFrozen(state, senderId); if (fr) return { ok: false, error: fr }; }
   if (!verifyPin(state, senderId, pin)) return { ok: false, error: 'Incorrect PIN.' };
   const feeMinor = demoFeeMinor(amountMinor);
   const total = amountMinor + feeMinor;
@@ -179,8 +198,11 @@ export async function createMerchantIntent({ amountMinor, currency, reference, e
 
 export async function createFundingIntent({ provider, amountMinor, currency, phone, userId }) {
   const state = await loadState();
+  ensureConfig(state);
+  if (!isProviderEnabled(state, provider)) return { ok: false, error: `${providerLabel(provider)} funding is currently disabled.` };
+  { const fr = assertNotFrozen(state, userId || CUSTOMER); if (fr) return { ok: false, error: fr }; }
   const id = newId('fnd');
-  const feeMinor = provider === 'orange_money' ? Math.round(amountMinor * 0.005) : 0;
+  const feeMinor = ['orange_money', 'mtn_momo'].includes(provider) ? Math.round(amountMinor * 0.005) : 0;
   const intent = {
     id, provider, amountMinor, currency, phone: phone || '', feeMinor,
     status: 'pending', ref: newRef('FND'), userId: userId || CUSTOMER, createdAt: new Date().toISOString(),
@@ -206,12 +228,12 @@ export async function confirmFunding(id, outcome) {
   intent.status = 'successful';
   recordTransaction(state, {
     id: newId('txn'), ref: intent.ref, counterparty: 'Wallet funding',
-    detail: intent.provider === 'orange_money' ? 'Orange Money (sandbox)' : 'Bank transfer (sandbox)',
+    detail: `${providerLabel(intent.provider)} (sandbox)`,
     amountMinor: intent.amountMinor, currency: intent.currency, type: 'funding', status: 'confirmed',
     feeMinor: intent.feeMinor, method: 'Funding', userId: intent.userId || CUSTOMER, createdAt: new Date().toISOString(),
   });
   audit(state, 'provider-webhook', 'funding.confirm', 'funding', id, intent.ref);
-  notify(state, 'customer', 'funding', 'Wallet funded', `${intent.amountMinor} ${intent.currency} credited via ${intent.provider} (sandbox)`, '/wallet');
+  notify(state, 'customer', 'funding', 'Wallet funded', `${intent.amountMinor} ${intent.currency} credited via ${providerLabel(intent.provider)} (sandbox)`, '/wallet');
   await saveState(state);
   return { ok: true, intent };
 }
@@ -226,7 +248,9 @@ export async function createWithdrawalIntent({ provider, amountMinor, currency, 
   const state = await loadState();
   const ownerId = userId || CUSTOMER;
   if (state.idempotency[idempotencyKey]) return { ok: true, replayed: true, intent: state.idempotency[idempotencyKey] };
-  if (provider !== 'orange_money') return { ok: false, error: 'Bank cash-out is not enabled yet. Use Orange Money (sandbox).' };
+  if (!['orange_money', 'mtn_momo'].includes(provider)) return { ok: false, error: 'Bank cash-out is not enabled yet. Use Orange Money or MTN MoMo (sandbox).' };
+  if (!isProviderEnabled(state, provider)) return { ok: false, error: `${providerLabel(provider)} cash-out is currently disabled.` };
+  { const fr = assertNotFrozen(state, ownerId); if (fr) return { ok: false, error: fr }; }
   if (!verifyPin(state, ownerId, pin)) return { ok: false, error: 'Incorrect PIN.' };
   if (amountMinor < WITHDRAW_MIN_MINOR) return { ok: false, error: `Minimum withdrawal is ${currency} ${WITHDRAW_MIN_MINOR / 100}.` };
   if (amountMinor > WITHDRAW_MAX_MINOR) return { ok: false, error: `Maximum per withdrawal is ${currency} ${WITHDRAW_MAX_MINOR / 100}.` };
@@ -271,16 +295,16 @@ export async function confirmWithdrawal(id, outcome) {
     return { ok: true, intent };
   }
   const wallet = walletIdFor(state, ownerId, intent.currency);
-  postLedger(state, wallet, intent.currency, -intent.amountMinor, intent.ref, `Cash-out via Orange Money (sandbox) → ${intent.destination}`);
+  postLedger(state, wallet, intent.currency, -intent.amountMinor, intent.ref, `Cash-out via ${providerLabel(intent.provider)} (sandbox) → ${intent.destination}`);
   if (intent.feeMinor > 0) postLedger(state, wallet, intent.currency, -intent.feeMinor, intent.ref, 'Tap&Go withdrawal fee (demo)');
-  postLedger(state, 'ledger:cashout_payable', intent.currency, intent.amountMinor, intent.ref, `Payable to Orange Money for ${intent.destination}`);
+  postLedger(state, 'ledger:cashout_payable', intent.currency, intent.amountMinor, intent.ref, `Payable to ${providerLabel(intent.provider)} for ${intent.destination}`);
   postLedger(state, 'ledger:fees', intent.currency, intent.feeMinor, intent.ref, 'Tap&Go fee income (demo)');
   intent.status = 'successful';
   recordTransaction(state, {
-    id: newId('txn'), ref: intent.ref, counterparty: 'Cash-out · Orange Money',
+    id: newId('txn'), ref: intent.ref, counterparty: `Cash-out · ${providerLabel(intent.provider)}`,
     detail: `To ${intent.destination} (sandbox)`,
     amountMinor: -intent.amountMinor, currency: intent.currency, type: 'withdrawal', status: 'confirmed',
-    feeMinor: intent.feeMinor, method: 'Orange Money (sandbox)', userId: ownerId, createdAt: new Date().toISOString(),
+    feeMinor: intent.feeMinor, method: `${providerLabel(intent.provider)} (sandbox)`, userId: ownerId, createdAt: new Date().toISOString(),
   });
   audit(state, 'provider-webhook', 'withdrawal.confirm', 'withdrawal', id, intent.ref);
   notify(state, 'customer', 'withdrawal', 'Cash sent', `${intent.currency} ${intent.amountMinor} sent to ${intent.destination} · ${intent.ref}`, '/wallet');
@@ -303,6 +327,170 @@ export async function merchantOverview() {
     recent: state.transactions.slice(0, 8),
     intents: Object.values(state.intents).slice(0, 8).map(publicIntent),
   };
+}
+
+
+// ---------- Device tap send/receive ----------
+// Receiver creates a short-lived tap session (6-digit code + QR). Sender
+// enters the code (typed, scanned, or read via Web NFC "tap") and confirms
+// with their PIN; the transfer settles sender -> receiver atomically.
+export async function createTapSession({ amountMinor, currency = 'LRD', note = '', userId }) {
+  const state = await loadState();
+  ensureConfig(state);
+  const receiverId = userId || CUSTOMER;
+  const fr = assertNotFrozen(state, receiverId);
+  if (fr) return { ok: false, error: fr };
+  const id = newId('tap');
+  const code = String(Math.floor(100000 + Math.random() * 900000));
+  const session = {
+    id, code, receiverId, amountMinor: amountMinor || null, currency: currency || 'LRD',
+    note: note || '', status: 'waiting', senderId: null, txRef: '',
+    createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 2 * 60 * 1000).toISOString(),
+  };
+  state.tapSessions[id] = session;
+  await saveState(state);
+  return { ok: true, session: publicTapSession(state, session) };
+}
+
+export function publicTapSession(state, s) {
+  const receiver = state.users.find((u) => u.id === s.receiverId);
+  const sender = s.senderId ? state.users.find((u) => u.id === s.senderId) : null;
+  return {
+    id: s.id, code: s.code, status: tapStatus(s), currency: s.currency,
+    amountMinor: s.amountMinor, note: s.note || '', expiresAt: s.expiresAt, txRef: s.txRef || '',
+    receiver: receiver ? { id: receiver.id, name: receiver.name, handle: receiver.handle } : null,
+    sender: sender ? { id: sender.id, name: sender.name, handle: sender.handle } : null,
+  };
+}
+export function tapStatus(s) {
+  if (s.status === 'waiting' && new Date(s.expiresAt) < new Date()) return 'expired';
+  return s.status;
+}
+
+export async function resolveTapSession(code) {
+  const state = await loadState();
+  ensureConfig(state);
+  const clean = String(code || '').replace(/\s/g, '');
+  const session = Object.values(state.tapSessions).find((s) => s.code === clean && tapStatus(s) === 'waiting');
+  if (!session) return { ok: false, error: 'Tap code not found or expired. Ask the receiver for a new one.' };
+  return { ok: true, session: publicTapSession(state, session) };
+}
+
+export async function getTapSession(id) {
+  const state = await loadState();
+  ensureConfig(state);
+  const s = state.tapSessions[id];
+  if (!s) return { ok: false, error: 'Tap session not found.' };
+  if (tapStatus(s) === 'expired' && s.status === 'waiting') { s.status = 'expired'; await saveState(state); }
+  return { ok: true, session: publicTapSession(state, s) };
+}
+
+export async function claimTapSession({ sessionId, code, amountMinor, pin, idempotencyKey, userId }) {
+  const state = await loadState();
+  ensureConfig(state);
+  const senderId = userId || CUSTOMER;
+  if (state.idempotency[idempotencyKey]) return { ok: true, replayed: true, ...state.idempotency[idempotencyKey] };
+  const session = state.tapSessions[sessionId];
+  if (!session) return { ok: false, error: 'Tap session not found.' };
+  if (String(code).trim() !== session.code) return { ok: false, error: 'Incorrect tap code.' };
+  if (tapStatus(session) === 'expired') return { ok: false, error: 'This tap code has expired. Ask the receiver for a new one.' };
+  if (session.status === 'paid') return { ok: false, error: 'This tap payment is already completed.' };
+  if (session.receiverId === senderId) return { ok: false, error: 'You cannot send to yourself via tap.' };
+  { const fr = assertNotFrozen(state, senderId); if (fr) return { ok: false, error: fr }; }
+  if (!verifyPin(state, senderId, pin)) return { ok: false, error: 'Incorrect PIN. Nothing was sent.' };
+
+  const amount = amountMinor || session.amountMinor;
+  if (!amount || amount <= 0) return { ok: false, error: 'Enter an amount.' };
+  const currency = session.currency || 'LRD';
+  const feeMinor = demoFeeMinor(amount);
+  const totalMinor = amount + feeMinor;
+  if (balanceOf(state, senderId, currency) < totalMinor) return { ok: false, error: 'Insufficient balance for amount + fee.' };
+
+  const sender = state.users.find((u) => u.id === senderId);
+  const receiver = state.users.find((u) => u.id === session.receiverId);
+  const ref = newRef('TXN');
+  const senderWallet = walletIdFor(state, senderId, currency);
+  postLedger(state, senderWallet, currency, -amount, ref, `Tap transfer to ${receiver?.name || 'Tap&Go user'}`);
+  if (feeMinor > 0) postLedger(state, senderWallet, currency, -feeMinor, ref, 'Tap&Go transfer fee (demo)');
+  const receiverWallet = walletIdFor(state, session.receiverId, currency);
+  if (receiverWallet) postLedger(state, receiverWallet, currency, amount, ref, `Tap transfer from ${sender?.name || 'Tap&Go user'}`);
+  else postLedger(state, 'ledger:transfers', currency, amount, ref, 'Tap transfer (demo credit)');
+  if (feeMinor > 0) postLedger(state, 'ledger:fees', currency, feeMinor, ref, 'Tap&Go fee income (demo)');
+
+  session.status = 'paid'; session.senderId = senderId; session.txRef = ref; session.amountMinor = amount;
+  const txOut = recordTransaction(state, {
+    id: newId('txn'), ref, counterparty: receiver?.name || 'Tap&Go user',
+    detail: `Received via tap · @${receiver?.handle || ''}`, amountMinor: -amount, currency,
+    type: 'transfer_out', status: 'confirmed', feeMinor, userId: senderId,
+    method: 'Tap transfer (PIN confirmed)', createdAt: new Date().toISOString(),
+  });
+  recordTransaction(state, {
+    id: newId('txn'), ref, counterparty: sender?.name || 'Tap&Go user',
+    detail: `Sent via tap · @${sender?.handle || ''}`, amountMinor: amount, currency,
+    type: 'transfer_in', status: 'confirmed', feeMinor: 0, userId: session.receiverId,
+    method: 'Tap transfer (PIN confirmed)', createdAt: new Date().toISOString(),
+  });
+  audit(state, senderId, 'tap.claim', 'tap_session', session.id, ref);
+  notify(state, 'customer', 'tap', 'Money sent (tap)', `${amount} ${currency} to ${receiver?.name} · ${ref}`, '/activity');
+  notify(state, 'customer', 'tap', 'Money received (tap)', `${amount} ${currency} from ${sender?.name} · ${ref}`, '/activity');
+  const result = { transaction: txOut, session: publicTapSession(state, session), feeMinor, totalMinor };
+  state.idempotency[idempotencyKey] = result;
+  await saveState(state);
+  return { ok: true, ...result };
+}
+
+// ---------- Contacts (send to anyone on Tap&Go) ----------
+export async function listContacts(query = '', selfId) {
+  const state = await loadState();
+  const q = String(query || '').toLowerCase();
+  const seen = new Set();
+  const rows = [];
+  for (const u of state.users) {
+    if (u.id === selfId || seen.has(u.phone)) continue;
+    seen.add(u.phone);
+    rows.push({ id: u.id, name: u.name, phone: u.phone, handle: u.handle, verified: u.verification === 'Verified', registered: true });
+  }
+  for (const d of state.directory) {
+    if (seen.has(d.phone)) continue;
+    seen.add(d.phone);
+    rows.push({ id: d.id, name: d.name, phone: d.phone, handle: d.handle, verified: !!d.verified, registered: !!state.users.some((u) => u.id === d.id) });
+  }
+  return rows.filter((r) => !q || r.name.toLowerCase().includes(q) || r.handle?.toLowerCase().includes(q) || r.phone.includes(q));
+}
+
+// ---------- Ops refund (compensating ledger entries, original kept) ----------
+export async function refundTransaction(ref, actorId, reason = '') {
+  const state = await loadState();
+  ensureConfig(state);
+  const original = state.transactions.find((t) => t.ref === ref);
+  if (!original) return { ok: false, error: 'Transaction not found.' };
+  if (original.type === 'refund') return { ok: false, error: 'A refund cannot be refunded.' };
+  if (state.transactions.some((t) => t.type === 'refund' && t.detail.includes(ref))) return { ok: false, error: 'This transaction was already refunded.' };
+  const currency = original.currency;
+  const amountMinor = Math.abs(original.amountMinor);
+  const feeMinor = original.feeMinor || 0;
+  const payerId = original.userId || CUSTOMER;
+  const payerWallet = walletIdFor(state, payerId, currency);
+  const refundRef = newRef('REF');
+  // Credit the original payer back amount + fee via compensating entries.
+  if (payerWallet) postLedger(state, payerWallet, currency, amountMinor + feeMinor, refundRef, `Refund of ${ref}${reason ? ' — ' + reason : ''}`);
+  postLedger(state, 'ledger:merchant_payable', currency, -amountMinor, refundRef, `Refund payable reversal for ${ref}`);
+  if (feeMinor > 0) postLedger(state, 'ledger:fees', currency, -feeMinor, refundRef, `Fee reversal for refund ${ref}`);
+  const tx = recordTransaction(state, {
+    id: newId('txn'), ref: refundRef, counterparty: original.counterparty,
+    detail: `Refund of ${ref}${reason ? ' · ' + reason : ''}`, amountMinor: amountMinor + feeMinor,
+    currency, type: 'refund', status: 'confirmed', feeMinor: 0, userId: payerId,
+    method: 'Tap&Go refund (ops)', createdAt: new Date().toISOString(),
+  });
+  if (original.type === 'merchant_payment') {
+    const intent = Object.values(state.intents).find((i) => i.transactionRef === ref);
+    if (intent && intent.status === 'paid') intent.status = 'cancelled';
+  }
+  audit(state, actorId || 'ops', 'payment.refund', 'transaction', ref, refundRef);
+  notify(state, 'customer', 'refund', 'Refund received', `${currency} ${amountMinor + feeMinor} refunded · ${refundRef}`, '/activity');
+  notify(state, 'merchant_owner', 'refund', 'Payment refunded', `${original.counterparty} · ${refundRef}`, '/merchant/transactions');
+  await saveState(state);
+  return { ok: true, transaction: tx };
 }
 
 export async function customerWallet(userId = CUSTOMER) {

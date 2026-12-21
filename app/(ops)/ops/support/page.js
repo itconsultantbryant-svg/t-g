@@ -10,7 +10,7 @@ export default function OpsSupport() {
   const [toast, setToast] = useState(null);
   const say = (m, e = false) => { setToast({ message: m, error: e }); setTimeout(() => setToast(null), 3400); };
   const load = useCallback(async () => { try { const r = await apiFetch('/api/ops/actions'); setRows(r.supportCases); } catch (e) { say(e.message, true); } }, []);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { load(); const t = setInterval(() => { if (!document.hidden) load(); }, 8000); return () => clearInterval(t); }, [load]);
 
   async function setStatus(c, decision) {
     try {

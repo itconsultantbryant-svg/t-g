@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import { ScrollText } from 'lucide-react';
 import { Card, PageHeader, SkeletonRows, EmptyState, Toast } from '../../../../components/ui.jsx';
@@ -8,7 +8,11 @@ import { apiFetch } from '../../../../lib/utils.js';
 export default function OpsAudit() {
   const [rows, setRows] = useState(null);
   const [toast, setToast] = useState(null);
-  useEffect(() => { apiFetch('/api/ops/actions').then((r) => setRows(r.auditLog)).catch((e) => { setRows([]); setToast({ message: e.message, error: true }); setTimeout(() => setToast(null), 3200); }); }, []);
+  const load = useCallback(async () => {
+    try { const r = await apiFetch('/api/ops/actions'); setRows(r.auditLog); }
+    catch (e) { setRows([]); setToast({ message: e.message, error: true }); setTimeout(() => setToast(null), 3200); }
+  }, []);
+  useEffect(() => { load(); const t = setInterval(() => { if (!document.hidden) load(); }, 8000); return () => clearInterval(t); }, [load]);
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
       <PageHeader title="Audit log" subtitle="Actor, action, target and timestamp for every privileged or money-moving event. Sensitive fields are redacted." />
