@@ -7,9 +7,9 @@ import { apiFetch } from '../../../lib/utils.js';
 import { formatMoney, parseAmountToMinor } from '../../../lib/format.js';
 
 const PROVIDERS = [
-  { id: 'orange_money', icon: Smartphone, name: 'Orange Money', desc: 'Sandbox adapter — approval simulated by a signed webhook.', enabled: true },
-  { id: 'bank_transfer', icon: Landmark, name: 'Bank transfer', desc: 'Waiting on partner & settlement approvals (feature-flagged off).', enabled: false },
-  { id: 'tapgo_wallet', icon: ArrowLeftRight, name: 'Tap&Go wallet transfer', desc: 'Enabled — use Send money to move funds between Tap&Go wallets.', enabled: true, link: '/send' },
+  { id: 'orange_money', icon: Smartphone, name: 'Orange Money', desc: 'Sandbox approval via signed webhook.', enabled: true },
+  { id: 'bank_transfer', icon: Landmark, name: 'Bank transfer', desc: 'Not yet enabled.', enabled: false },
+  { id: 'tapgo_wallet', icon: ArrowLeftRight, name: 'Tap&Go wallet transfer', desc: 'Use Send money instead.', enabled: true, link: '/send' },
 ];
 
 export default function WalletPage() {
@@ -51,7 +51,7 @@ export default function WalletPage() {
 
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
-      <PageHeader title="My wallet" subtitle="Fund in LRD or USD. Wallet credit happens only after a signed provider webhook — never from this screen alone." />
+      <PageHeader title="My wallet"  />
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="space-y-4">
           <Card>
@@ -68,7 +68,7 @@ export default function WalletPage() {
             )}
             <p className="mt-3 rounded-2xl bg-orange-50 border border-orange-200 px-4 py-3 text-xs leading-relaxed text-ink">
               <Ban size={13} className="mr-1 inline text-accent" />
-              Cash-out / withdrawal is intentionally not available yet — policy, partner rails, fees and limits must be defined first.
+              Cash-out is not available yet.
             </p>
           </Card>
         </div>
@@ -114,10 +114,7 @@ export default function WalletPage() {
             </form>
           )}
 
-          <div className="mt-5 rounded-2xl border border-dashed border-line bg-appbg px-4 py-3 text-xs leading-relaxed text-muted">
-            <FlaskConical size={13} className="mr-1 inline text-accent" />
-            Sandbox controls: the buttons above call a signed demo webhook (<code className="font-mono">/api/funding/webhook</code>). The wallet is credited only inside that handler after HMAC validation — exactly like production provider callbacks.
-          </div>
+          <p className="mt-3 text-xs text-muted">Sandbox: credit posts only after the signed webhook confirms.</p>
 
           {intent && (
             <div className="mt-4 flex items-center gap-3 rounded-2xl border border-line px-4 py-3.5" role="status">

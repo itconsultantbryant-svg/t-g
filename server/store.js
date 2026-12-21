@@ -46,6 +46,8 @@ export function seedState() {
     ],
     ledger: [],
     transactions: [],
+    sessions: {},
+    otps: {},
     intents: {}, // code -> payment intent
     funding: {}, // id -> funding intent
     idempotency: {}, // key -> result
@@ -144,8 +146,12 @@ export function walletIdFor(state, userId, currency) {
 }
 export function verifyPin(state, userId, pin) {
   const u = state.users.find((x) => x.id === userId);
-  return !!u && u.pinHash === hashPin(String(pin));
+  if (!u) return false;
+  // Per-user salt for real accounts; legacy seed accounts use the demo salt.
+  const salt = u.pinSalt || 'tapgo-demo-salt';
+  return u.pinHash === createHash('sha256').update(`${salt}:${String(pin)}`).digest('hex');
 }
+export function hashPinForTest(pin) { return hashPin(String(pin)); }
 export function audit(state, actor, action, targetType, targetId, detail = '') {
   const row = { id: newId('aud'), actor, action, targetType, targetId, detail, at: now() };
   state.audit.unshift(row);

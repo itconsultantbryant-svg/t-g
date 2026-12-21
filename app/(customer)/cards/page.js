@@ -2,8 +2,8 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import Image from 'next/image';
-import { Snowflake, Sun, ShieldAlert, BellRing, Nfc, Lock } from 'lucide-react';
-import { Button, Card, PageHeader, StatusChip, Toast, SkeletonRows } from '../../../components/ui.jsx';
+import { Snowflake, Sun, ShieldAlert, BellRing, Nfc, Lock, CreditCard } from 'lucide-react';
+import { Button, Card, PageHeader, StatusChip, Toast, SkeletonRows, EmptyState } from '../../../components/ui.jsx';
 import { apiFetch } from '../../../lib/utils.js';
 import { formatMoney } from '../../../lib/format.js';
 
@@ -33,7 +33,9 @@ export default function CardsPage() {
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
       <PageHeader title="My cards" subtitle="Tap&Go-branded card linked to your wallet. Numbers are tokenised by the processor — we never store full card numbers or CVV." />
-      {!card ? <SkeletonRows n={2} /> : (
+      {cards === null ? <SkeletonRows n={2} /> : !card ? (
+        <Card><EmptyState icon={CreditCard} title="No card yet" text="Tap&Go cards open after issuer certification. Your wallet works today — scan, send and receive right away." /></Card>
+      ) : (
         <div className="grid gap-4 lg:grid-cols-2">
           <div>
             <div className="relative overflow-hidden rounded-[1.75rem] shadow-pop">

@@ -6,11 +6,10 @@ import { Button, Card, Field, inputCls, PageHeader, StatusChip, Toast, SkeletonR
 import { apiFetch, cn } from '../../../lib/utils.js';
 
 const FAQS = [
-  { q: 'When is a payment complete?', a: 'Only when the Tap&Go server confirms it and issues a reference. A screenshot or a single “paid” screen on someone’s phone is never proof on its own.' },
-  { q: 'What does “processing / unknown” mean?', a: 'The provider hasn’t confirmed yet — for example on a slow network. Don’t pay again until you’ve checked Activity. Our idempotency keys also protect you from double charges.' },
-  { q: 'Which currencies can I hold?', a: 'LRD and USD wallets are kept separate. We never combine balances or convert silently — the currency is shown on every balance, fee and receipt.' },
-  { q: 'Is this real money?', a: 'No. This build is a sandbox: every balance, transfer and QR is demo data behind a DEMO MODE banner. Live rails need partner, licensing and processor approvals.' },
-  { q: 'How does Tap&Go card tap work?', a: 'Card controls (freeze, limits, alerts) work in the sandbox. Contactless tap lights up only after the card processor and merchant terminals are certified.' },
+  { q: 'When is a payment complete?', a: 'When Tap&Go confirms it and shows a reference. A screenshot is never proof.' },
+  { q: '“Processing” — what now?', a: 'Wait, then check Activity. Don’t pay again until the status is known.' },
+  { q: 'LRD and USD?', a: 'Separate wallets. We never combine or auto-convert currencies.' },
+  { q: 'Is this real money?', a: 'No — sandbox demo. Live rails need partner approvals.' },
 ];
 
 export default function HelpPage() {
@@ -37,7 +36,7 @@ export default function HelpPage() {
 
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
-      <PageHeader title="Help centre" subtitle="Answers first — and a support team in Monrovia when you need a human." />
+      <PageHeader title="Help centre"  />
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="space-y-4">
           <Card>
@@ -85,7 +84,7 @@ export default function HelpPage() {
             </Field>
             <Field label="How can we help?" htmlFor="msg"><textarea id="msg" className={cn(inputCls, 'min-h-32')} value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Include the transaction reference if you have one. Never share your PIN or OTP code." required /></Field>
             <Button type="submit" className="w-full" disabled={busy}><Send size={16} /> {busy ? 'Sending…' : 'Send message'}</Button>
-            <p className="text-xs text-muted">Demo SLA: we acknowledge within one business day (sandbox). For fraud or a lost card, pick “Card issue”/“Fraud” so it escalates first.</p>
+            <p className="text-xs text-muted">We reply within one business day.</p>
           </form>
         </Card>
       </div>

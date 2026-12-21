@@ -123,7 +123,7 @@ export default function AcceptPage() {
 
       <Modal open={staticOpen} onClose={() => setStaticOpen(false)} title="Static business QR card">
         <div className="overflow-hidden rounded-3xl border border-line">
-          <div className="bg-art-dark p-5 text-center text-white">
+          <div className="bg-logo-deep p-5 text-center text-white">
             <LogoReversed className="mx-auto h-11 w-auto" />
             <p className="font-extrabold">Café Grand Bassa</p>
             <p className="text-xs text-white/70">Sinkor, Monrovia · Scan with Tap&Go to pay</p>

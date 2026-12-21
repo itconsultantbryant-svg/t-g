@@ -93,7 +93,7 @@ export default function ScanPage() {
 
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
-      <PageHeader title="Scan to pay" subtitle="Verify the merchant and amount before you authorize. A scan alone never completes a payment — the server confirms it." />
+      <PageHeader title="Scan to pay"  />
       <div className="grid gap-4 lg:grid-cols-2">
         <Card className="!p-0 overflow-hidden">
           <div className="bg-art-dark relative aspect-[4/3] sm:aspect-video">
@@ -111,12 +111,12 @@ export default function ScanPage() {
             </div>
           </div>
           <form className="space-y-3 p-5" onSubmit={(e) => { e.preventDefault(); resolve(); }}>
-            <Field label="Or enter the merchant payment code" htmlFor="code" hint="Codes like TG-DEMO-CAFE. In production these are signed and expire.">
+            <Field label="Or enter the merchant payment code" htmlFor="code" >
               <input id="code" className={inputCls} value={code} onChange={(e) => setCode(e.target.value)} placeholder="TG-DEMO-CAFE" autoCapitalize="characters" />
             </Field>
             <Button type="submit" className="w-full" disabled={busy}><Keyboard size={16} /> {busy ? 'Checking…' : 'Look up payment'}</Button>
             <div>
-              <p className="mb-2 text-xs font-bold uppercase tracking-wide text-muted">Demo merchant codes (sandbox)</p>
+              <p className="mb-2 text-xs font-bold uppercase tracking-wide text-muted">Demo merchant codes</p>
               <div className="flex flex-wrap gap-2">
                 {DEMO_CODES.map((d) => (
                   <button key={d.code} type="button" onClick={() => { setCode(d.code); resolve(d.code); }}
@@ -152,7 +152,7 @@ export default function ScanPage() {
                   </dl>
                   <label className="mt-3 flex items-start gap-2.5 rounded-2xl bg-appbg px-4 py-3 text-sm">
                     <input type="checkbox" checked={simulateDelay} onChange={(e) => setSimulateDelay(e.target.checked)} className="mt-0.5 accent-[#5526C7]" />
-                    <span><strong>Simulate slow provider confirmation</strong><span className="block text-xs text-muted">Shows the “processing / unknown” state — you’ll be told not to pay twice.</span></span>
+                    <span><strong>Simulate slow provider confirmation</strong><span className="block text-xs text-muted">Demo: show “processing” first.</span></span>
                   </label>
                   <div className="mt-4 flex gap-2">
                     <Button variant="outline" onClick={cancelIntent}>Cancel</Button>
@@ -167,7 +167,7 @@ export default function ScanPage() {
                 <Card className="text-center">
                   <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-orange-50 text-accent"><Clock3 size={28} className="animate-pulse" /></span>
                   <h2 className="mt-3 font-extrabold">Processing… not confirmed yet</h2>
-                  <p className="mx-auto mt-1 max-w-sm text-sm text-muted">Waiting for the payment server to confirm. Please don’t pay again — we’ll update this screen as soon as the status is known.</p>
+                  <p className="mx-auto mt-1 max-w-sm text-sm text-muted">Waiting for confirmation. Don’t pay again.</p>
                 </Card>
               </motion.div>
             )}
@@ -190,12 +190,11 @@ export default function ScanPage() {
 
             {!intent && !result && !processing && !unknown && !error && (
               <Card>
-                <h2 className="font-extrabold">How merchant QR payment works</h2>
-                <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-muted">
-                  <li>Scan the merchant’s code (or type it).</li>
-                  <li>We resolve a signed, expiring payment intent from the server.</li>
-                  <li>You review merchant, amount, fee and total — then confirm with PIN.</li>
-                  <li>Only a server-confirmed result shows as paid.</li>
+                <h2 className="font-extrabold">How it works</h2>
+                <ol className="mt-2.5 list-decimal space-y-1.5 pl-5 text-sm text-muted">
+                  <li>Scan or enter the merchant code.</li>
+                  <li>Review merchant, amount &amp; fee.</li>
+                  <li>Confirm with PIN — server confirms.</li>
                 </ol>
               </Card>
             )}

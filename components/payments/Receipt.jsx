@@ -97,7 +97,7 @@ export function Receipt({ tx, onShareNote }) {
     <div>
       <div className="overflow-hidden rounded-[1.75rem] border border-line bg-white shadow-card">
         {/* Receipt header */}
-        <div className="bg-art-dark relative px-6 pb-6 pt-5 text-white">
+        <div className="bg-logo-deep relative px-6 pb-6 pt-5 text-white">
           <div className="flex items-start justify-between gap-3">
             <LogoReversed className="h-12 w-auto" />
             <span className="mt-1.5 rounded-full bg-accent px-3 py-1 text-[10px] font-extrabold tracking-widest">DEMO RECEIPT</span>

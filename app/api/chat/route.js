@@ -9,14 +9,14 @@ const REPLIES = [
   'We\'ve logged this in the support queue as well. Average sandbox response: under a minute.',
 ];
 export async function GET(req) {
-  const gate = requireRole(req, ['merchant_owner', 'support_agent', 'operations', 'admin']);
+  const gate = await requireRole(req, ['merchant_owner', 'support_agent', 'operations', 'admin']);
   if (gate.error) return fail(gate.error, 403);
   const channel = new URL(req.url).searchParams.get('channel') || gate.role;
   const state = await loadState();
   return json({ ok: true, messages: state.chat[channel] || [] });
 }
 export async function POST(req) {
-  const gate = requireRole(req, ['merchant_owner', 'support_agent', 'operations', 'admin']);
+  const gate = await requireRole(req, ['merchant_owner', 'support_agent', 'operations', 'admin']);
   if (gate.error) return fail(gate.error, 403);
   const body = await req.json().catch(() => ({}));
   if (!body.text?.trim()) return fail('Message is empty.');

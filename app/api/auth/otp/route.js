@@ -1,23 +1,22 @@
-import { json, fail } from '../../../../server/http.js';
-import { otpRequestSchema, otpVerifySchema } from '../../../../lib/validation.js';
+import { json, fail, setSessionCookie } from '../../../../server/http.js';
+import { otpRequestSchema } from '../../../../lib/validation.js';
+import { createOtp, loginWithOtp } from '../../../../server/auth.js';
 export const runtime = 'nodejs';
-// Sandbox OTP: the code is returned ONLY because PAYMENT_PROVIDER_MODE=sandbox.
-// In production this sends via an OTP provider and never returns the code.
-const codes = new Map();
+export const dynamic = 'force-dynamic';
+// OTPs are stored (hashed) in Neon state with 5-minute expiry.
+// Sandbox mode returns the code for local testing; live mode must send via SMS.
 export async function POST(req) {
   const body = await req.json().catch(() => ({}));
   if (body.action === 'request') {
     const p = otpRequestSchema.safeParse(body);
     if (!p.success) return fail('Enter a valid phone number.');
-    const code = String(Math.floor(1000 + Math.random() * 9000));
-    codes.set(p.data.phone, code);
-    return json({ ok: true, mockOtp: code, message: 'Demo OTP generated (sandbox only — never in production).' });
+    const r = await createOtp(p.data.phone);
+    if (!r.ok) return fail(r.error, 422);
+    return json({ ok: true, mockOtp: r.mockOtp, message: r.mockOtp ? 'Demo code generated. In production this arrives by SMS.' : 'Code sent by SMS.' });
   }
-  const p = otpVerifySchema.safeParse(body);
-  if (!p.success) return fail('Enter the 4-digit code.');
-  if (codes.get(p.data.phone) !== p.data.code) return fail('That code is incorrect or expired.');
-  codes.delete(p.data.phone);
-  const res = json({ ok: true });
-  res.cookies.set('tg_demo_session', 'sandbox-session', { httpOnly: true, sameSite: 'lax', path: '/', maxAge: 60 * 60 * 8 });
-  return res;
+  // { phone, code } -> OTP login for existing accounts
+  if (!body.phone || !body.code) return fail('Enter your phone and the code.');
+  const r = await loginWithOtp(body.phone, body.code);
+  if (!r.ok) return fail(r.error, 401);
+  return setSessionCookie(json({ ok: true, user: r.user }), r.token);
 }

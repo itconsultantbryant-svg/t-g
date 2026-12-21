@@ -40,7 +40,8 @@ export async function resolveIntent(code) {
   return r;
 }
 
-export async function authorizeIntent({ code, currency, pin, idempotencyKey, simulateDelay }) {
+export async function authorizeIntent({ code, currency, pin, idempotencyKey, simulateDelay, userId }) {
+  const payerId = userId || CUSTOMER;
   const state = await loadState();
   if (state.idempotency[idempotencyKey]) return { ok: true, replayed: true, ...state.idempotency[idempotencyKey] };
 
@@ -49,32 +50,32 @@ export async function authorizeIntent({ code, currency, pin, idempotencyKey, sim
   const intent = state.intents[resolved.intent.code];
 
   if (intent.currency !== currency) return { ok: false, error: `This payment is in ${intent.currency}. Switch wallet currency and retry.` };
-  if (!verifyPin(state, CUSTOMER, pin)) return { ok: false, error: 'Incorrect PIN. Three failed attempts will lock payments.' };
+  if (!verifyPin(state, payerId, pin)) return { ok: false, error: 'Incorrect PIN. Three failed attempts will lock payments.' };
 
   const total = intent.amountMinor + intent.feeMinor;
-  if (balanceOf(state, CUSTOMER, currency) < total) return { ok: false, error: 'Insufficient balance in this currency. Fund your wallet first.' };
+  if (balanceOf(state, payerId, currency) < total) return { ok: false, error: 'Insufficient balance in this currency. Fund your wallet first.' };
 
   if (simulateDelay) {
-    intent.status = 'processing'; // NOT confirmed, nothing posted
+    intent.status = 'processing'; intent.payerId = payerId; // NOT confirmed, nothing posted
     await saveState(state);
     return { ok: false, processing: true, error: '', intent: publicIntent(intent) };
   }
 
   const ref = newRef('TXN');
-  const wallet = walletIdFor(state, CUSTOMER, currency);
+  const wallet = walletIdFor(state, payerId, currency);
   postLedger(state, wallet, currency, -intent.amountMinor, ref, `${intent.merchantName} — QR payment`);
   if (intent.feeMinor > 0) postLedger(state, wallet, currency, -intent.feeMinor, ref, 'Tap&Go payment fee (demo)');
   postLedger(state, 'ledger:merchant_payable', currency, intent.amountMinor, ref, `Payable to ${intent.merchantName}`);
   postLedger(state, 'ledger:fees', currency, intent.feeMinor, ref, 'Tap&Go fee income (demo)');
 
-  intent.status = 'paid';
+  intent.status = 'paid'; intent.payerId = payerId;
   intent.transactionRef = ref;
   const tx = recordTransaction(state, {
     id: newId('txn'), ref, counterparty: intent.merchantName, detail: `${intent.branch} · QR payment`,
-    amountMinor: -intent.amountMinor, currency, type: 'merchant_payment', status: 'confirmed',
+    amountMinor: -intent.amountMinor, currency, type: 'merchant_payment', status: 'confirmed', userId: payerId,
     feeMinor: intent.feeMinor, method: 'Tap&Go QR', createdAt: new Date().toISOString(),
   });
-  audit(state, CUSTOMER, 'payment.authorize', 'payment_intent', intent.code, ref);
+  audit(state, payerId, 'payment.authorize', 'payment_intent', intent.code, ref);
   notify(state, 'merchant_owner', 'payment', 'Payment received', `${intent.merchantName}: ${currency} ${intent.amountMinor} confirmed · ${ref}`, '/merchant/transactions');
   notify(state, 'customer', 'payment', 'Payment confirmed', `Paid ${intent.merchantName} · ${ref}`, '/activity');
   const result = { transaction: tx, intent: publicIntent(intent) };
@@ -92,13 +93,14 @@ export async function settleProcessing(code) {
   if (intent.status === 'paid') return { ok: true, intent: publicIntent(intent) };
   if (intent.status !== 'processing') return { ok: true, intent: publicIntent(intent) };
   const currency = intent.currency;
-  if (balanceOf(state, CUSTOMER, currency) < intent.amountMinor + intent.feeMinor) {
+  const payerId = intent.payerId || CUSTOMER;
+  if (balanceOf(state, payerId, currency) < intent.amountMinor + intent.feeMinor) {
     intent.status = 'pending';
     await saveState(state);
     return { ok: false, error: 'Insufficient balance when provider settled.' };
   }
   const ref = newRef('TXN');
-  const wallet = walletIdFor(state, CUSTOMER, currency);
+  const wallet = walletIdFor(state, payerId, currency);
   postLedger(state, wallet, currency, -intent.amountMinor, ref, `${intent.merchantName} — QR payment`);
   if (intent.feeMinor > 0) postLedger(state, wallet, currency, -intent.feeMinor, ref, 'Tap&Go payment fee (demo)');
   postLedger(state, 'ledger:merchant_payable', currency, intent.amountMinor, ref, `Payable to ${intent.merchantName}`);
@@ -106,7 +108,7 @@ export async function settleProcessing(code) {
   intent.status = 'paid'; intent.transactionRef = ref;
   recordTransaction(state, {
     id: newId('txn'), ref, counterparty: intent.merchantName, detail: `${intent.branch} · QR payment`,
-    amountMinor: -intent.amountMinor, currency, type: 'merchant_payment', status: 'confirmed',
+    amountMinor: -intent.amountMinor, currency, type: 'merchant_payment', status: 'confirmed', userId: payerId,
     feeMinor: intent.feeMinor, method: 'Tap&Go QR', createdAt: new Date().toISOString(),
   });
   audit(state, 'provider-webhook', 'payment.settle', 'payment_intent', intent.code, ref);
@@ -118,31 +120,36 @@ export async function settleProcessing(code) {
 
 export async function resolveRecipient(identifier) {
   const state = await loadState();
-  const q = String(identifier).trim().toLowerCase().replace(/^@/, '');
-  const found = state.directory.find((d) => d.handle.toLowerCase() === q || d.phone.replace(/\s/g, '') === q.replace(/\s/g, ''));
-  if (!found) return { ok: false, error: 'No verified Tap&Go handle or phone matched. Check and try again.' };
-  return { ok: true, recipient: found };
+  const q = String(identifier).trim().toLowerCase().replace(/^@/, '').replace(/\s/g, '');
+  const found = state.users.find((u) => u.handle?.toLowerCase() === q || u.phone.replace(/\s/g, '') === q)
+    || state.directory.find((d) => d.handle.toLowerCase() === q || d.phone.replace(/\s/g, '') === q);
+  if (!found) return { ok: false, error: 'No Tap&Go user matched. Check the handle or number.' };
+  return { ok: true, recipient: { id: found.id, name: found.name, phone: found.phone, handle: found.handle, verified: found.verification === 'Verified' || !!found.verified } };
 }
 
-export async function sendTransfer({ recipientId, amountMinor, currency, note, pin, idempotencyKey }) {
+export async function sendTransfer({ recipientId, amountMinor, currency, note, pin, idempotencyKey, userId }) {
+  const senderId = userId || CUSTOMER;
   const state = await loadState();
   if (state.idempotency[idempotencyKey]) return { ok: true, replayed: true, ...state.idempotency[idempotencyKey] };
-  const recipient = state.directory.find((d) => d.id === recipientId);
+  const recipient = state.users.find((u) => u.id === recipientId) || state.directory.find((d) => d.id === recipientId);
   if (!recipient) return { ok: false, error: 'Recipient not found.' };
-  if (!verifyPin(state, CUSTOMER, pin)) return { ok: false, error: 'Incorrect PIN.' };
+  if (!verifyPin(state, senderId, pin)) return { ok: false, error: 'Incorrect PIN.' };
   const feeMinor = demoFeeMinor(amountMinor);
   const total = amountMinor + feeMinor;
-  if (balanceOf(state, CUSTOMER, currency) < total) return { ok: false, error: 'Insufficient balance for amount + fee.' };
+  if (recipient.id === senderId) return { ok: false, error: 'You cannot send money to yourself.' };
+  if (balanceOf(state, senderId, currency) < total) return { ok: false, error: 'Insufficient balance for amount + fee.' };
 
   const ref = newRef('TXN');
-  const wallet = walletIdFor(state, CUSTOMER, currency);
+  const wallet = walletIdFor(state, senderId, currency);
   postLedger(state, wallet, currency, -amountMinor, ref, `Transfer to ${recipient.name}`);
   if (feeMinor > 0) postLedger(state, wallet, currency, -feeMinor, ref, 'Tap&Go transfer fee (demo)');
-  postLedger(state, 'ledger:transfers', currency, amountMinor, ref, `Transfer to ${recipient.name} (demo credit)`);
+  const recipientWallet = walletIdFor(state, recipient.id, currency);
+  if (recipientWallet) postLedger(state, recipientWallet, currency, amountMinor, ref, `Transfer from ${state.users.find(u=>u.id===senderId)?.name || 'Tap&Go user'}`);
+  else postLedger(state, 'ledger:transfers', currency, amountMinor, ref, `Transfer to ${recipient.name} (demo credit)`);
 
   const tx = recordTransaction(state, {
     id: newId('txn'), ref, counterparty: recipient.name, detail: note ? `Money sent · ${note}` : `Money sent · @${recipient.handle}`,
-    amountMinor: -amountMinor, currency, type: 'transfer_out', status: 'confirmed', feeMinor,
+    amountMinor: -amountMinor, currency, type: 'transfer_out', status: 'confirmed', feeMinor, userId: senderId,
     method: 'Tap&Go transfer', createdAt: new Date().toISOString(),
   });
   audit(state, CUSTOMER, 'transfer.send', 'user', recipient.id, ref);
@@ -170,13 +177,13 @@ export async function createMerchantIntent({ amountMinor, currency, reference, e
   return publicIntent(intent);
 }
 
-export async function createFundingIntent({ provider, amountMinor, currency, phone }) {
+export async function createFundingIntent({ provider, amountMinor, currency, phone, userId }) {
   const state = await loadState();
   const id = newId('fnd');
   const feeMinor = provider === 'orange_money' ? Math.round(amountMinor * 0.005) : 0;
   const intent = {
     id, provider, amountMinor, currency, phone: phone || '', feeMinor,
-    status: 'pending', ref: newRef('FND'), createdAt: new Date().toISOString(),
+    status: 'pending', ref: newRef('FND'), userId: userId || CUSTOMER, createdAt: new Date().toISOString(),
   };
   state.funding[id] = intent;
   await saveState(state);
@@ -194,14 +201,14 @@ export async function confirmFunding(id, outcome) {
     await saveState(state);
     return { ok: true, intent };
   }
-  const wallet = walletIdFor(state, CUSTOMER, intent.currency);
+  const wallet = walletIdFor(state, intent.userId || CUSTOMER, intent.currency);
   postLedger(state, wallet, intent.currency, intent.amountMinor, intent.ref, `Wallet funding via ${intent.provider} (sandbox webhook)`);
   intent.status = 'successful';
   recordTransaction(state, {
     id: newId('txn'), ref: intent.ref, counterparty: 'Wallet funding',
     detail: intent.provider === 'orange_money' ? 'Orange Money (sandbox)' : 'Bank transfer (sandbox)',
     amountMinor: intent.amountMinor, currency: intent.currency, type: 'funding', status: 'confirmed',
-    feeMinor: intent.feeMinor, method: 'Funding', createdAt: new Date().toISOString(),
+    feeMinor: intent.feeMinor, method: 'Funding', userId: intent.userId || CUSTOMER, createdAt: new Date().toISOString(),
   });
   audit(state, 'provider-webhook', 'funding.confirm', 'funding', id, intent.ref);
   notify(state, 'customer', 'funding', 'Wallet funded', `${intent.amountMinor} ${intent.currency} credited via ${intent.provider} (sandbox)`, '/wallet');
@@ -226,16 +233,18 @@ export async function merchantOverview() {
   };
 }
 
-export async function customerWallet() {
+export async function customerWallet(userId = CUSTOMER) {
   const state = await loadState();
+  const u = state.users.find((x) => x.id === userId) || state.users[0];
   const nets = {};
+  const mineAll = state.transactions.filter((t) => (t.userId ? t.userId === userId : userId === CUSTOMER));
   for (const c of ['LRD', 'USD']) {
-    const mine = state.transactions.filter((t) => t.currency === c);
+    const mine = mineAll.filter((t) => t.currency === c);
     nets[c] = {
-      currency: c, balanceMinor: balanceOf(state, CUSTOMER, c),
+      currency: c, balanceMinor: balanceOf(state, userId, c),
       receivedMinor: mine.filter((t) => t.amountMinor > 0).reduce((s, t) => s + t.amountMinor, 0),
       sentMinor: mine.filter((t) => t.amountMinor < 0).reduce((s, t) => s + Math.abs(t.amountMinor), 0),
     };
   }
-  return { user: { name: state.users[0].name, handle: state.users[0].handle, phone: state.users[0].phone, verification: state.users[0].verification }, wallets: nets, recent: state.transactions.slice(0, 6) };
+  return { user: { id: u.id, name: u.name, handle: u.handle, phone: u.phone, verification: u.verification || 'Not started', role: u.role }, wallets: nets, recent: mineAll.slice(0, 6) };
 }

@@ -55,7 +55,7 @@ export default function ChatBar({ channel, title = 'Tap&Go Support', subtitle = 
             transition={{ duration: 0.18 }}
             aria-label="Support chat"
             className="fixed bottom-40 right-4 z-50 flex h-[420px] w-[min(92vw,360px)] flex-col overflow-hidden rounded-3xl border border-line bg-white shadow-pop lg:bottom-24 lg:right-6">
-            <header className="bg-art-dark flex items-center gap-3 px-4 py-3.5 text-white">
+            <header className="bg-logo-deep flex items-center gap-3 px-4 py-3.5 text-white">
               <span className="grid h-9 w-9 place-items-center rounded-full bg-accent font-extrabold">T</span>
               <span className="flex-1">
                 <span className="block text-sm font-extrabold">{title}</span>

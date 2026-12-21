@@ -5,7 +5,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 const OPS_ROLES = ['support_agent', 'operations', 'risk_reviewer', 'admin'];
 export async function POST(req) {
-  const gate = requireRole(req, OPS_ROLES);
+  const gate = await requireRole(req, OPS_ROLES);
   if (gate.error) return fail(gate.error, 403);
   const parsed = opsActionSchema.safeParse(await req.json().catch(() => ({})));
   if (!parsed.success) return fail('Invalid action.');
@@ -19,7 +19,7 @@ export async function POST(req) {
   return json({ ok: true, audit: row });
 }
 export async function GET(req) {
-  const gate = requireRole(req, OPS_ROLES);
+  const gate = await requireRole(req, OPS_ROLES);
   if (gate.error) return fail(gate.error, 403);
   const state = await loadState();
   return json({ ok: true, auditLog: state.audit, supportCases: state.supportCases, riskQueue: state.riskQueue, merchants: state.merchants, transactions: state.transactions });

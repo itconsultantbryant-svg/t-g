@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { AnimatePresence, motion } from 'motion/react';
 import { Bell, Check, ChevronDown, LogOut, Moon, Search, Settings, Sun, User } from 'lucide-react';
 import { LogoPrimary } from '../brand/Brand.jsx';
-import { apiFetch, cn, getPersona, setPersona } from '../../lib/utils.js';
+import { apiFetch, cn, getStoredUser, fetchMe, logoutUser } from '../../lib/utils.js';
 
 
 export function applyTheme(mode) {
@@ -91,10 +91,17 @@ function NotificationsMenu({ role, onDone }) {
 }
 
 const ROLE_LINKS = {
-  customer: { profile: '/profile', settings: '/profile', home: '/home', initials: 'HK', name: 'Hawa Kromah' },
-  merchant_owner: { profile: '/merchant/team', settings: '/merchant/team', home: '/merchant', initials: 'CG', name: 'Café Grand Bassa' },
-  support_agent: { profile: '/ops', settings: '/ops/audit', home: '/ops', initials: 'TG', name: 'Ops Agent' },
+  customer: { profile: '/profile', settings: '/profile' },
+  merchant_owner: { profile: '/merchant/team', settings: '/merchant/team' },
+  merchant_staff: { profile: '/merchant/team', settings: '/merchant/team' },
+  support_agent: { profile: '/ops', settings: '/ops/audit' },
+  operations: { profile: '/ops', settings: '/ops/audit' },
+  risk_reviewer: { profile: '/ops', settings: '/ops/audit' },
+  admin: { profile: '/ops', settings: '/ops/audit' },
 };
+function initialsOf(name = '?') {
+  return name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || '?';
+}
 
 export default function TopBar({ homeHref = '/home', showSearch = false }) {
   const router = useRouter();
@@ -104,7 +111,8 @@ export default function TopBar({ homeHref = '/home', showSearch = false }) {
   const wrapRef = useRef(null);
 
   useEffect(() => {
-    setPersonaState(getPersona());
+    setPersonaState(getStoredUser());
+    fetchMe().then((u) => u && setPersonaState(u));
     setThemeState(currentTheme());
     const onTheme = (e) => setThemeState(e.detail || currentTheme());
     window.addEventListener('tg-theme', onTheme);
@@ -121,11 +129,12 @@ export default function TopBar({ homeHref = '/home', showSearch = false }) {
 
   const role = persona?.role || 'customer';
   const links = ROLE_LINKS[role] || ROLE_LINKS.customer;
+  const initials = initialsOf(persona?.name);
   const toggle = (m) => setOpenMenu((cur) => (cur === m ? null : m));
 
-  function logout() {
-    localStorage.removeItem('tg_persona');
+  async function logout() {
     setOpenMenu(null);
+    await logoutUser();
     router.push('/sign-in');
   }
 
@@ -181,8 +190,8 @@ export default function TopBar({ homeHref = '/home', showSearch = false }) {
             <div className="relative">
               <button onClick={() => toggle('profile')} aria-haspopup="menu" aria-expanded={openMenu === 'profile'} aria-label="Account menu"
                 className="flex items-center gap-1 rounded-full bg-appbg py-1.5 pl-1.5 pr-2 transition hover:bg-line">
-                <span className="grid h-8 w-8 place-items-center rounded-full bg-primary text-xs font-extrabold text-white">{links.initials}</span>
-                <span className="hidden text-sm font-semibold text-ink sm:block">{persona?.name?.split(' ')[0] || links.name.split(' ')[0]}</span>
+                <span className="grid h-8 w-8 place-items-center rounded-full bg-primary text-xs font-extrabold text-white">{initials}</span>
+                <span className="hidden text-sm font-semibold text-ink sm:block">{persona?.name?.split(' ')[0] || 'Account'}</span>
                 <ChevronDown size={15} className={cn('text-muted transition', openMenu === 'profile' && 'rotate-180')} />
               </button>
               <AnimatePresence>
@@ -190,15 +199,15 @@ export default function TopBar({ homeHref = '/home', showSearch = false }) {
                   <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.15 }} className={menuWrap}>
                     <div className="w-60 rounded-3xl border border-line bg-white p-2 shadow-pop" role="menu" aria-label="Account">
                       <div className="flex items-center gap-3 rounded-2xl bg-appbg px-3 py-3">
-                        <span className="grid h-10 w-10 place-items-center rounded-full bg-primary text-sm font-extrabold text-white">{links.initials}</span>
-                        <span className="min-w-0"><span className="block truncate text-sm font-extrabold text-ink">{persona?.name || links.name}</span><span className="block text-xs capitalize text-muted">{persona?.label || role.replace('_', ' ')}</span></span>
+                        <span className="grid h-10 w-10 place-items-center rounded-full bg-primary text-sm font-extrabold text-white">{initials}</span>
+                        <span className="min-w-0"><span className="block truncate text-sm font-extrabold text-ink">{persona?.name || 'Tap&Go user'}</span><span className="block text-xs capitalize text-muted">{role.replace(/_/g, ' ')}</span></span>
                       </div>
                       <div className="mt-1.5">
                         <Link href={links.profile} role="menuitem" onClick={() => setOpenMenu(null)} className="flex items-center gap-2.5 rounded-2xl px-3 py-2.5 text-sm font-semibold text-ink transition hover:bg-primary/5"><User size={17} className="text-primary" /> Profile</Link>
                         <Link href={links.settings} role="menuitem" onClick={() => setOpenMenu(null)} className="flex items-center gap-2.5 rounded-2xl px-3 py-2.5 text-sm font-semibold text-ink transition hover:bg-primary/5"><Settings size={17} className="text-primary" /> Settings</Link>
                         <button role="menuitem" onClick={logout} className="flex w-full items-center gap-2.5 rounded-2xl px-3 py-2.5 text-sm font-semibold text-error transition hover:bg-red-50"><LogOut size={17} /> Log out</button>
                       </div>
-                      <p className="px-3 pb-2 pt-1 text-[11px] text-muted">Signed in as demo persona · Tap&Go sandbox</p>
+                      <p className="px-3 pb-2 pt-1 text-[11px] text-muted">Tap&Go sandbox account</p>
                     </div>
                   </motion.div>
                 )}

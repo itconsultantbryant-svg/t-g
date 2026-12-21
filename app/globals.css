@@ -28,6 +28,10 @@ body { background: var(--color-appbg); color: var(--color-ink); font-family: var
 .bg-art-light { background: #F7F6FA url('/brand/bg-light.webp') top center / 100% auto no-repeat fixed; }
 @media (max-width: 768px){ .bg-art-light { background-attachment: scroll; } }
 
+/* Solid deep purple sampled from the secondary logo corners — blends seamlessly. */
+.bg-logo-deep { background-color: #110129; }
+.bg-logo-deep-soft { background-color: #1B0740; }
+
 /* Dark purple artwork surface (asset: bg-dark) */
 .bg-art-dark { background: #25104F url('/brand/bg-dark.webp') center / cover no-repeat; }
 

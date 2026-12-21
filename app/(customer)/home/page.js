@@ -60,7 +60,7 @@ export default function HomePage() {
                   <p className="mt-2 text-4xl font-extrabold tracking-tight sm:text-5xl">
                     {hidden ? '••••••' : formatMoney(wallet.balanceMinor, currency)}
                   </p>
-                  <p className="mt-1 text-xs text-white/60">{currency === 'LRD' ? 'Liberian dollars' : 'US dollars'} — balances are never combined or auto-converted.</p>
+                  <p className="mt-1 text-xs text-white/60">{currency === 'LRD' ? 'Liberian dollars' : 'US dollars'}</p>
                 </div>
                 <button onClick={() => setHidden((h) => !h)} aria-label={hidden ? 'Show balance' : 'Hide balance'} aria-pressed={hidden}
                   className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white/15 hover:bg-white/25">

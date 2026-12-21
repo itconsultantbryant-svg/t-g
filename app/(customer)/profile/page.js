@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { motion } from 'motion/react';
 import { BadgeCheck, Smartphone, Bell, Globe, LogOut, KeyRound, MonitorSmartphone } from 'lucide-react';
 import { Button, Card, Field, inputCls, PageHeader, StatusChip, Toast } from '../../../components/ui.jsx';
-import { apiFetch, setPersona, PERSONAS } from '../../../lib/utils.js';
+import { apiFetch, logoutUser } from '../../../lib/utils.js';
 import { LogoPrimary } from '../../../components/brand/Brand.jsx';
 
 export default function ProfilePage() {
@@ -15,24 +15,24 @@ export default function ProfilePage() {
   const [language, setLanguage] = useState('English');
   const say = (m, e = false) => { setToast({ message: m, error: e }); setTimeout(() => setToast(null), 3400); };
 
-  useEffect(() => { apiFetch('/api/wallet').then((r) => setUser(r.user)).catch(() => {}); }, []);
+  useEffect(() => { apiFetch('/api/wallet').then((r) => { setUser(r.user); if (r.user.verification) setVerification(r.user.verification); }).catch(() => {}); }, []);
 
-  function signOut() {
-    localStorage.removeItem('tg_persona');
+  async function signOut() {
+    await logoutUser();
     router.push('/sign-in');
   }
 
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
-      <PageHeader title="Profile & settings" subtitle="Your account, verification, security and preferences." />
+      <PageHeader title="Profile" />
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="space-y-4">
           <Card>
             <div className="flex items-center gap-4">
               <LogoPrimary className="h-14 w-auto" />
               <div className="flex-1">
-                <p className="text-lg font-extrabold">{user?.name || 'Hawa Kromah'}</p>
-                <p className="text-sm text-muted">@{user?.handle || 'hawa.k'} · {user?.phone || '+231770102030'}</p>
+                <p className="text-lg font-extrabold">{user?.name || '…'}</p>
+                <p className="text-sm text-muted">@@{user?.handle} · {user?.phone}</p>
               </div>
               <StatusChip status={verification} />
             </div>
@@ -44,14 +44,14 @@ export default function ProfilePage() {
                     className={`rounded-full px-3 py-1.5 text-xs font-bold transition ${verification === s ? 'bg-primary text-white' : 'border border-line bg-white text-muted hover:border-primary/40'}`}>{s}</button>
                 ))}
               </div>
-              <p className="mt-2.5 text-xs text-muted">Payments work in sandbox. In production, limits rise after verification with an approved partner — we only store the outcome, not unnecessary identity documents.</p>
+              <p className="mt-2.5 text-xs text-muted">Higher limits unlock after verification.</p>
             </div>
           </Card>
 
           <Card>
             <h3 className="flex items-center gap-2 font-extrabold"><KeyRound size={17} className="text-primary" /> Security</h3>
             <ul className="mt-3 space-y-2.5 text-sm">
-              <li className="flex items-center justify-between rounded-2xl bg-appbg px-4 py-3"><span>Payment PIN</span><Button variant="outline" className="!px-3 !py-1.5 !text-xs" onClick={() => say('PIN change is disabled in demo — your PIN is 2580 and is verified server-side (hashed).')}>Change PIN</Button></li>
+              <li className="flex items-center justify-between rounded-2xl bg-appbg px-4 py-3"><span>Payment PIN</span><Button variant="outline" className="!px-3 !py-1.5 !text-xs" onClick={() => say('PIN reset needs phone verification — coming soon.')}>Change PIN</Button></li>
               <li className="flex items-center justify-between rounded-2xl bg-appbg px-4 py-3"><span>Biometrics on this device</span><span className="text-xs font-bold text-muted">Not set up</span></li>
               <li className="flex items-center justify-between rounded-2xl bg-appbg px-4 py-3"><span>Trusted devices</span><span className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted"><MonitorSmartphone size={14} /> This browser (demo)</span></li>
             </ul>
@@ -70,17 +70,9 @@ export default function ProfilePage() {
           </Card>
 
           <Card>
-            <h3 className="flex items-center gap-2 font-extrabold"><Smartphone size={17} className="text-primary" /> Demo workspace</h3>
-            <p className="mt-1.5 text-sm text-muted">Switch persona to test role boundaries. The API enforces the role on the server; the UI guard is only a convenience.</p>
-            <div className="mt-3 grid gap-2">
-              {Object.values(PERSONAS).map((p) => (
-                <button key={p.role} onClick={() => { setPersona(p.role); router.push(p.role === 'customer' ? '/home' : p.role === 'merchant_owner' ? '/merchant' : '/ops'); }}
-                  className="flex items-center justify-between rounded-2xl border border-line px-4 py-3 text-left text-sm font-bold transition hover:border-primary/40">
-                  {p.label} — {p.name} <span className="text-primary">Switch →</span>
-                </button>
-              ))}
-            </div>
-            <Button variant="danger" className="mt-4 w-full" onClick={signOut}><LogOut size={16} /> Sign out (demo)</Button>
+            <h3 className="flex items-center gap-2 font-extrabold"><Smartphone size={17} className="text-primary" /> Account</h3>
+            <p className="mt-1.5 truncate text-sm text-muted">{user?.phone} · @{user?.handle}</p>
+            <Button variant="danger" className="mt-4 w-full" onClick={signOut}><LogOut size={16} /> Sign out</Button>
           </Card>
 
           <p className="flex items-center gap-2 text-xs text-muted"><Globe size={13} /> Tap&Go sandbox build · Africa/Monrovia times shown in receipts.</p>

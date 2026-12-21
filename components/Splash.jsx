@@ -5,7 +5,7 @@ import { LogoReversed } from './brand/Brand.jsx';
 
 const TAGLINE = ['TAP.', 'PAY.', 'GO.'];
 
-/** Splash screen on app load: reversed logo on deep purple, animated tagline. */
+/** Splash: secondary logo WITH its purple background, animated tagline. */
 export default function Splash() {
   const [visible, setVisible] = useState(true);
 
@@ -20,7 +20,7 @@ export default function Splash() {
       {visible && (
         <motion.div key="splash" role="status" aria-label="Tap&Go loading"
           initial={{ opacity: 1 }} exit={{ opacity: 0, scale: 1.03 }} transition={{ duration: 0.45, ease: 'easeOut' }}
-          className="bg-art-dark fixed inset-0 z-[100] flex flex-col items-center justify-center px-6 text-white">
+          className="bg-logo-deep fixed inset-0 z-[100] flex flex-col items-center justify-center px-6 text-white">
           <motion.div initial={{ opacity: 0, scale: 0.92, y: 10 }} animate={{ opacity: 1, scale: 1, y: 0 }} transition={{ duration: 0.55, ease: 'easeOut' }}>
             <LogoReversed className="h-28 w-auto sm:h-36" priority />
           </motion.div>

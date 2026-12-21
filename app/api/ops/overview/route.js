@@ -3,7 +3,7 @@ import { loadState } from '../../../../server/store.js';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export async function GET(req) {
-  const gate = requireRole(req, ['support_agent', 'operations', 'risk_reviewer', 'admin']);
+  const gate = await requireRole(req, ['support_agent', 'operations', 'risk_reviewer', 'admin']);
   if (gate.error) return fail(gate.error, 403);
   const state = await loadState();
   return json({
